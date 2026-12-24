@@ -180,19 +180,36 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
                 raise FileNotFoundError(path)
             report.extend(_convert_rows(_read_csv(path), path, kind, mapping, score_scale, history, watchlist, matches))
 
-    # Always write a mapping template so unresolved AniList IDs can be enriched.
+    # Keep user-edited IDs, expose automatic matches, and append newly seen source entries.
     template = output_dir / "id_mapping_template.csv"
-    # Never overwrite a user's completed mapping template on a subsequent run.
-    if not template.exists():
-        with template.open("w", encoding="utf-8-sig", newline="") as f:
-            writer = csv.writer(f)
-            writer.writerow(("anilist_id", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "title", "year"))
-            seen = set()
-            for item in report:
-                if item.anilist_id and item.anilist_id not in seen and item.decision in {"needs_id", "history", "watchlist"}:
-                    seen.add(item.anilist_id)
-                    writer.writerow((item.anilist_id, "", "", "", "", item.title,
-                                     _year(item.source_data.get("media_start_year", item.source_data.get("start_year", "")))))
+    template_rows: dict[str, dict[str, str]] = {}
+    if template.exists():
+        for old_row in _read_csv(template):
+            old_id = (old_row.get("anilist_id") or old_row.get("media_id") or "").strip()
+            if old_id:
+                template_rows[old_id] = {key: (old_row.get(key) or "").strip() for key in ID_FIELDS}
+    for item in report:
+        if not item.anilist_id or item.decision in {"manual_review", "skipped"}:
+            continue
+        current = template_rows.setdefault(item.anilist_id, {key: "" for key in ID_FIELDS})
+        for key in ID_FIELDS:
+            if not current.get(key) and mapping.get(item.anilist_id, {}).get(key):
+                current[key] = mapping[item.anilist_id][key]
+    with template.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(("anilist_id", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "title", "year"))
+        seen = set()
+        for item in report:
+            if not item.anilist_id or item.anilist_id in seen or item.anilist_id not in template_rows:
+                continue
+            seen.add(item.anilist_id)
+            ids = template_rows[item.anilist_id]
+            writer.writerow((item.anilist_id, ids["trakt_id"], ids["imdb_id"], ids["tmdb_id"], ids["tvdb_id"],
+                             item.title, _year(item.source_data.get("media_start_year", item.source_data.get("start_year", "")))))
+        # Preserve mapping entries for AniList IDs not present in this input batch.
+        for source_id, ids in template_rows.items():
+            if source_id not in seen:
+                writer.writerow((source_id, ids["trakt_id"], ids["imdb_id"], ids["tmdb_id"], ids["tvdb_id"], "", ""))
 
     for filename, rows in (("trakt_history.csv", history), ("trakt_watchlist.csv", watchlist)):
         with (output_dir / filename).open("w", encoding="utf-8-sig", newline="") as f:
