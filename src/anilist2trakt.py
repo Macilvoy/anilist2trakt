@@ -265,8 +265,8 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
 def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, Path | None]:
     """Copy only known AniList CSV members to safe temporary paths."""
     anime_names = {"anime.csv", "animelist.csv", "anime_list.csv"}
-    manga_names = {"manga.csv", "mangalist.csv", "manga_list.csv"}
-    selected: dict[str, list[str]] = {"anime": [], "manga": []}
+    
+    selected: dict[str, list[str]] = {"anime": []}
     try:
         with zipfile.ZipFile(archive) as bundle:
             for member in bundle.infolist():
@@ -275,12 +275,10 @@ def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, 
                 basename = Path(member.filename).name.casefold()
                 if basename in anime_names:
                     selected["anime"].append(member.filename)
-                elif basename in manga_names:
-                    selected["manga"].append(member.filename)
             for kind, names in selected.items():
                 if len(names) > 1:
                     raise ValueError(f"{archive}: multiple {kind} CSV files found; pass a single CSV explicitly")
-            paths: dict[str, Path | None] = {"anime": None, "manga": None}
+            paths: dict[str, Path | None] = {"anime": None}
             for kind, names in selected.items():
                 if names:
                     target = destination / f"{kind}.csv"
@@ -288,16 +286,16 @@ def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, 
                     paths[kind] = target
     except zipfile.BadZipFile as exc:
         raise ValueError(f"{archive}: not a valid ZIP archive") from exc
-    if not any(paths.values()):
-        raise ValueError(f"{archive}: no animeList.csv or mangaList.csv found")
-    return paths["anime"], paths["manga"]
+    if not paths["anime"]:
+        raise ValueError(f"{archive}: no animeList.csv found")
+    return paths["anime"], None
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Export AniList lists and convert them into Trakt importer CSV files.")
-    parser.add_argument("--anilist-username", help="Fetch anime and manga directly from AniList by username (public lists need no token).")
+    parser.add_argument("--anilist-username", help="Fetch anime directly from AniList by username (public lists need no token).")
     parser.add_argument("--anilist-token", "--anilist-access-token", dest="anilist_token", help="AniList OAuth access token for private lists; prefer ANILIST_ACCESS_TOKEN environment variable.")
-    parser.add_argument("--export-zip", type=Path, help="AniList export ZIP containing animeList.csv and/or mangaList.csv.")
+    parser.add_argument("--export-zip", type=Path, help="AniList export ZIP containing animeList.csv.")
     parser.add_argument("--anime", type=Path, help="AniList anime CSV export.")
     parser.add_argument("--manga", type=Path, help="AniList manga CSV export (reported, not imported).")
     parser.add_argument("--mapping", type=Path, help="CSV mapping anilist_id to trakt_id, imdb_id, tmdb_id, or tvdb_id.")
