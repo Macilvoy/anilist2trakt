@@ -14,7 +14,7 @@ This is a **local-first converter**. Normal conversion runs entirely offline and
 - Can search Trakt's public catalog and auto-fill high-confidence show matches; ambiguous matches stay in the review report.
 - Optionally converts scores to Trakt's 1–10 scale when you explicitly provide the AniList score scale.
 
-## Why an ID mapping file is required
+## Why Trakt catalog IDs are required
 
 Trakt's CSV importer expects a catalog identifier column such as `trakt_id`, `imdb_id`, `tmdb_id`, or `tvdb_id`. AniList's `media_id` belongs to a different catalog and cannot be used as one. Title-only rows are not valid import rows, so this converter refuses to invent IDs or create misleading files. See [Trakt's importer format discussion and field requirements](https://forums.trakt.tv/t/csv-import-doesnt-find-accurate-tv-series/57941/5) and [Trakt's importer announcement](https://forums.trakt.tv/t/import-from-imdb-letterboxd-tv-time-csv-or-json-files/32483).
 
