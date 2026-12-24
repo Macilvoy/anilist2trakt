@@ -11,7 +11,7 @@ import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -168,7 +168,7 @@ class AniListClient:
             return ""
         return "-".join(str(part).zfill(2) if part else "00" for part in parts)
 
-    def export(self, username: str, output_dir: Path) -> dict[str, Any]:
+    def export(self, username: str, output_dir: Path, progress_callback: Callable[[str], None] | None = None) -> dict[str, Any]:
         username = username.strip()
         if not username:
             raise AniListExportError("AniList username cannot be empty.")
@@ -183,6 +183,8 @@ class AniListClient:
             has_next_chunk = True
             # AniList supports 500 entries per chunk and documents an 11,000-entry ceiling.
             while has_next_chunk and chunk <= 22:
+                if progress_callback:
+                    progress_callback(f"Fetching AniList {kind} list (chunk {chunk}/22)...")
                 response = self._query(username, media_type, chunk=chunk, per_chunk=500)
                 pages.append(response)
                 collection = response["data"]["MediaListCollection"]
