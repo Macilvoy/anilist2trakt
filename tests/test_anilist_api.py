@@ -168,8 +168,8 @@ class AniListExporterTests(unittest.TestCase):
                 output_dir.mkdir(parents=True, exist_ok=True)
                 anime = output_dir / "anilist_anime.csv"
                 manga = output_dir / "anilist_manga.csv"
-                anime.write_text("media_id,media_name_english,media_format,list_status,list_score\\n1,Example,TV,COMPLETED,85\\n", encoding="utf-8")
-                manga.write_text("media_id,media_name_english,list_status\\n", encoding="utf-8")
+                anime.write_text("media_id,media_name_english,media_format,list_status,list_score\n1,Example,TV,COMPLETED,85\n", encoding="utf-8")
+                manga.write_text("media_id,media_name_english,list_status\n", encoding="utf-8")
                 return {"username": username, "anime_entries": 1, "manga_entries": 0,
                         "anime_csv": str(anime), "manga_csv": str(manga),
                         "snapshot": str(output_dir / "anilist_snapshot.json")}
