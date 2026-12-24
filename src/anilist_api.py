@@ -178,24 +178,37 @@ class AniListClient:
         responses: dict[str, Any] = {}
         exported: dict[str, list[dict[str, str]]] = {}
         unique_counts: dict[str, int] = {}
+        truncated_types: list[str] = []
         for media_type, kind in (("ANIME", "anime"), ("MANGA", "manga")):
-            response = self._query(username, media_type)
-            responses[kind] = response
-            collection = response["data"]["MediaListCollection"]
+            pages = []
+            chunk = 1
+            has_next_chunk = True
+            # AniList supports 500 entries per chunk and documents an 11,000-entry ceiling.
+            while has_next_chunk and chunk <= 22:
+                response = self._query(username, media_type, chunk=chunk, per_chunk=500)
+                pages.append(response)
+                collection = response["data"]["MediaListCollection"]
+                has_next_chunk = bool(collection.get("hasNextChunk"))
+                chunk += 1
+            if has_next_chunk:
+                truncated_types.append(kind)
+            responses[kind] = pages
             entries: dict[str, dict[str, Any]] = {}
-            for group in collection.get("lists") or []:
-                group_name = str(group.get("name") or "")
-                for entry in group.get("entries") or []:
-                    entry_id = str(entry.get("id") or "")
-                    media = entry.get("media") or {}
-                    media_id = str(media.get("id") or "")
-                    key = entry_id or media_id
-                    if not key:
-                        continue
-                    if key not in entries:
-                        entries[key] = {"entry": entry, "media": media, "list_names": []}
-                    if group_name and group_name not in entries[key]["list_names"]:
-                        entries[key]["list_names"].append(group_name)
+            for response in pages:
+                collection = response["data"]["MediaListCollection"]
+                for group in collection.get("lists") or []:
+                    group_name = str(group.get("name") or "")
+                    for entry in group.get("entries") or []:
+                        entry_id = str(entry.get("id") or "")
+                        media = entry.get("media") or {}
+                        media_id = str(media.get("id") or "")
+                        key = entry_id or media_id
+                        if not key:
+                            continue
+                        if key not in entries:
+                            entries[key] = {"entry": entry, "media": media, "list_names": []}
+                        if group_name and group_name not in entries[key]["list_names"]:
+                            entries[key]["list_names"].append(group_name)
             rows = []
             for item in entries.values():
                 entry, media = item["entry"], item["media"]
@@ -247,9 +260,10 @@ class AniListClient:
             "exported_at": datetime.now(timezone.utc).isoformat(),
             "api_endpoint": API_URL,
             "unique_entries": unique_counts,
+            "truncated_types": truncated_types,
             "notes": [
                 "AniList MediaListCollection currently returns up to 11,000 most recently updated unique entries per media type.",
-                "All returned status and custom-list groups were traversed and duplicate list-entry appearances were collapsed.",
+                "All returned status and custom-list groups across every fetched chunk were traversed and duplicate list-entry appearances were collapsed.",
                 "This snapshot contains the complete GraphQL responses returned by AniList for both media types.",
             ],
             "responses": responses,
