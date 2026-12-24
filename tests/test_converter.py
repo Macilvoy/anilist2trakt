@@ -135,6 +135,8 @@ class ConverterTests(unittest.TestCase):
             report = json.loads((out / "conversion_report.json").read_text(encoding="utf-8"))
             self.assertEqual(result["summary"]["history"], 1)
             self.assertEqual(history[0]["trakt_id"], "9876")
+            self.assertEqual(history[0]["imdb_id"], "")
+            self.assertEqual(history[0]["tmdb_id"], "")
             self.assertEqual(template[0]["trakt_id"], "9876")
             self.assertEqual(report["entries"][0]["match_status"], "matched")
             self.assertEqual(report["entries"][0]["match_candidates"][0]["confidence"], 1.0)
