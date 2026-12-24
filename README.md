@@ -96,7 +96,31 @@ The conversion creates:
 - `trakt_match_review.csv` — candidate rows for ambiguous or unmatched catalog searches, ready for manual review.
 - `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
 
-**Automatic matching (recommended first pass):** create a [Trakt API application](https://trakt.tv/oauth/applications) to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A client ID is not an account password or OAuth access token; this workflow only performs public catalog searches and never writes to your Trakt account. Run:
+**Automatic matching (recommended first pass):** create a [Trakt API application](https://trakt.tv/oauth/applications) to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A **Client ID** identifies your Trakt API application. It is not your Trakt username, account ID, password, Client Secret, or OAuth access token. You only need the Client ID: this tool searches Trakt's public catalog and never signs in to or changes your Trakt account.
+
+#### Get your Trakt Client ID
+
+1. Sign in to [Trakt](https://trakt.tv/).
+2. Open [Trakt API Applications](https://app.trakt.tv/settings/apps).
+3. If prompted, connect and verify your GitHub account in the Trakt Developer panel.
+4. Choose **New Application** and create an application (for example, name it `AniList2Trakt`). Complete the required fields and save it.
+5. Open the application details and copy **Client ID**. Do not copy the Client Secret; this converter does not use it.
+
+Trakt's [official Create an App guide](https://developer.trakt.tv/docs/create-an-app) explains the registration requirements.
+
+Set the ID in PowerShell for the current terminal window:
+
+```powershell
+$env:TRAKT_CLIENT_ID = "PASTE_CLIENT_ID_HERE"
+```
+
+Then run matching with your AniList export or CSV input, for example:
+
+```powershell
+python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --match --output-dir out
+```
+
+Alternatively, pass it directly with `--trakt-client-id YOUR_CLIENT_ID`. The environment-variable method is preferable because it keeps the ID out of command history.
 
 ```powershell
 python -m anilist2trakt --anime anime.csv --match --output-dir out
