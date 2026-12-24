@@ -224,9 +224,8 @@ class ConverterTests(unittest.TestCase):
                 bundle.writestr("../../outside.txt", "must not be extracted")
             destination = root / "safe-temp"
             destination.mkdir()
-            anime, manga = _extract_export_zip(archive, destination)
+            anime = _extract_export_zip(archive, destination)
             self.assertIsNotNone(anime)
-            self.assertIsNone(manga)
             self.assertTrue(anime.is_file())
             self.assertFalse((root / "outside.txt").exists())
             out = root / "out"
