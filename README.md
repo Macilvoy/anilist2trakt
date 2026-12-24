@@ -6,7 +6,9 @@ This is a **local-first converter**. Normal conversion runs entirely offline and
 
 ## What it does
 
-- Fetches public anime and manga lists directly from AniList by username through the official GraphQL API; private lists are supported with an AniList OAuth access token.\n- Traverses standard status lists and custom lists, deduplicates entries that appear in multiple groups, and preserves the full API response in a local JSON snapshot.\n- Reads AniList anime and manga CSV exports (common header variants supported).
+- Fetches public anime and manga lists directly from AniList by username through the official GraphQL API; private lists are supported with an AniList OAuth access token.
+- Traverses standard status lists and custom lists, deduplicates entries that appear in multiple groups, and preserves the full API response in a local JSON snapshot.
+- Reads AniList anime and manga CSV exports (common header variants supported).
 - Maps `COMPLETED` anime entries to Trakt watched history and `PLANNING` entries to the Trakt watchlist.
 - Preserves original AniList rows and conversion decisions in `conversion_report.json`.
 - Creates an ID-mapping template because AniList media IDs are not valid Trakt catalog IDs.
@@ -32,6 +34,38 @@ python -m pip install .
 ```
 
 ## Usage
+
+### All-in-one: fetch directly from AniList
+
+For public lists, provide your AniList username. No AniList token or third-party exporter is needed:
+
+```powershell
+python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --output-dir out
+```
+
+Add `--match` to search Trakt's public catalog during the same run:
+
+```powershell
+$env:TRAKT_CLIENT_ID = "YOUR_TRAKT_CLIENT_ID"
+python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --match --output-dir out
+```
+
+Private AniList lists require an OAuth access token. Create an AniList application in [AniList developer settings](https://anilist.co/settings/developer), complete its OAuth authorization flow, and set the resulting token in your environment. Prefer the environment variable over a command-line argument so the token is not saved in shell history:
+
+```powershell
+$env:ANILIST_ACCESS_TOKEN = "YOUR_ANILIST_ACCESS_TOKEN"
+python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --match --output-dir out
+```
+
+The equivalent explicit option is `--anilist-token`, but environment-variable configuration is safer. The token is sent only to AniList as a Bearer token. This tool performs read-only GraphQL queries; it does not modify your AniList lists or send your list to Trakt.
+
+The direct export creates:
+
+- `anilist_anime.csv` and `anilist_manga.csv` — normalized local copies of the retrieved lists.
+- `anilist_snapshot.json` — the full AniList GraphQL responses, including original list-entry metadata and custom-list groups. Treat this as private data if your list contains private notes.
+- The usual Trakt conversion outputs described below.
+
+### Existing CSV and ZIP imports
 
 First convert your AniList export:
 
@@ -81,9 +115,9 @@ Only mapped completed entries receive a rating in the history CSV. A rating is c
 ## AniList API behaviour and limitations
 
 - Public and unlisted lists can be fetched without authentication. Private lists require the account owner's OAuth access token. AniList does not support OAuth scopes; treat the token as a sensitive credential and do not share it.
-- The exporter requests anime and manga separately, walks every returned status/custom-list group, and deduplicates repeated appearances of the same list entry.
+- The exporter requests anime and manga separately in 500-entry chunks, walks every returned status/custom-list group, and deduplicates repeated appearances of the same list entry.
 - AniList currently documents a temporary API limit of 30 requests per minute (normally 90). Requests are spaced conservatively, and HTTP 429 responses honour `Retry-After` with bounded retries.
-- AniList currently documents that `MediaListCollection` returns at most the 11,000 most recently updated unique entries per media type. The raw snapshot records this limitation; the exporter does not claim to bypass it.
+- AniList currently documents that `MediaListCollection` returns at most the 11,000 most recently updated unique entries per media type. The raw snapshot records any type that still reports another chunk after that ceiling; the exporter does not claim to bypass it.
 - The API export is read-only. AniList and Trakt credentials are never written into the JSON snapshot.
 
 ## Output semantics and limitations
