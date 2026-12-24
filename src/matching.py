@@ -17,7 +17,7 @@ class TraktMatchError(RuntimeError):
 
 def _key(value: str) -> str:
     value = (value or "").casefold()
-    value = re.sub(r"[^a-z0-9]+", " ", value)
+    value = "".join(ch if ch.isalnum() else " " for ch in value)
     return " ".join(value.split())
 
 
