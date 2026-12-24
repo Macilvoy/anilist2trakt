@@ -14,6 +14,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
+from matching import TraktCatalogMatcher, TraktMatchError
+
 ID_FIELDS = ("trakt_id", "imdb_id", "tmdb_id", "tvdb_id")
 TRAKT_FIELDS = (*ID_FIELDS, "type", "watched_at", "watchlisted_at", "rating", "rated_at")
 ALIASES = {
@@ -38,6 +40,8 @@ class EntryResult:
     reason: str = ""
     warnings: list[str] = field(default_factory=list)
     source_data: dict[str, str] = field(default_factory=dict)
+    match_status: str = ""
+    match_candidates: list[dict] = field(default_factory=list)
 
 
 def _normalise(value: str) -> str:
@@ -103,12 +107,16 @@ def _load_mapping(path: Path | None) -> dict[str, dict[str, str]]:
 def _convert_rows(
     rows: Iterable[Mapping[str, str]], source: Path, kind: str, mapping: Mapping[str, dict[str, str]],
     score_scale: int | None, history: list[dict[str, str]], watchlist: list[dict[str, str]],
+    matches: Mapping[str, dict] | None = None,
 ) -> list[EntryResult]:
     report = []
     for number, row in enumerate(rows, 2):
         anilist_id, title, status = _value(row, "id"), _value(row, "title"), _value(row, "status").upper()
+        match_info = (matches or {}).get(anilist_id, {})
         item = EntryResult(source.name, number, anilist_id, title, status,
-                           source_data={str(k): str(v or "") for k, v in row.items()})
+                           source_data={str(k): str(v or "") for k, v in row.items()},
+                           match_status=match_info.get("status", ""),
+                           match_candidates=match_info.get("candidates", []))
         if not any(str(v).strip() for v in row.values() if v is not None):
             item.decision, item.reason = "skipped", "blank row"
         elif kind == "manga":
@@ -120,7 +128,12 @@ def _convert_rows(
         else:
             ids = mapping.get(anilist_id, {})
             if not any(ids.get(k) for k in ID_FIELDS):
-                item.decision, item.reason = "needs_id", "No Trakt/IMDb/TMDB/TVDB catalog ID supplied; title-only rows are not importable"
+                if match_info.get("status") == "ambiguous":
+                    item.decision, item.reason = "ambiguous_match", "Several Trakt catalog candidates are plausible; select one in the mapping CSV"
+                elif match_info.get("status") == "not_found":
+                    item.decision, item.reason = "not_found", "No Trakt show candidate was found; add an external catalog ID manually"
+                else:
+                    item.decision, item.reason = "needs_id", "No Trakt/IMDb/TMDB/TVDB catalog ID supplied; title-only rows are not importable"
             else:
                 output = {k: ids.get(k, "") for k in ID_FIELDS}
                 output.update({"type": "show", "watched_at": "", "watchlisted_at": "",
@@ -144,9 +157,20 @@ def _convert_rows(
 
 
 def convert(anime: Path | None, manga: Path | None, output_dir: Path,
-            score_scale: int | None, mapping_path: Path | None = None) -> dict:
+            score_scale: int | None, mapping_path: Path | None = None,
+            matcher: TraktCatalogMatcher | None = None) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     mapping = _load_mapping(mapping_path)
+    matches: dict[str, dict] = {}
+    if matcher and anime is not None:
+        for source_row in _read_csv(anime):
+            source_id, title = _value(source_row, "id"), _value(source_row, "title")
+            status = _value(source_row, "status").upper()
+            if source_id and title and status in {"COMPLETED", "PLANNING"} and not any(mapping.get(source_id, {}).get(k) for k in ID_FIELDS):
+                match = matcher.match_show(title, _year(_value(source_row, "year")))
+                matches[source_id] = match
+                if match.get("status") == "matched":
+                    mapping[source_id] = {key: match["match"].get(key, "") for key in ID_FIELDS}
     history: list[dict[str, str]] = []
     watchlist: list[dict[str, str]] = []
     report: list[EntryResult] = []
@@ -154,7 +178,7 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
         if path is not None:
             if not path.is_file():
                 raise FileNotFoundError(path)
-            report.extend(_convert_rows(_read_csv(path), path, kind, mapping, score_scale, history, watchlist))
+            report.extend(_convert_rows(_read_csv(path), path, kind, mapping, score_scale, history, watchlist, matches))
 
     # Always write a mapping template so unresolved AniList IDs can be enriched.
     template = output_dir / "id_mapping_template.csv"
@@ -192,6 +216,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--anime", type=Path, help="AniList anime CSV export.")
     parser.add_argument("--manga", type=Path, help="AniList manga CSV export (reported, not imported).")
     parser.add_argument("--mapping", type=Path, help="CSV mapping anilist_id to trakt_id, imdb_id, tmdb_id, or tvdb_id.")
+    parser.add_argument("--match", action="store_true", help="Search Trakt automatically; requires TRAKT_CLIENT_ID or --trakt-client-id.")
+    parser.add_argument("--trakt-client-id", help="Trakt API application client ID (or set TRAKT_CLIENT_ID).")
     parser.add_argument("--output-dir", type=Path, default=Path("out"))
     parser.add_argument("--score-scale", type=int, choices=(5, 10, 100), help="Explicit AniList score scale.")
     return parser
@@ -203,8 +229,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.anime and not args.manga:
         parser.error("provide --anime, --manga, or both")
     try:
-        result = convert(args.anime, args.manga, args.output_dir, args.score_scale, args.mapping)
-    except (OSError, ValueError) as exc:
+        matcher = TraktCatalogMatcher(client_id=args.trakt_client_id) if args.match else None
+        result = convert(args.anime, args.manga, args.output_dir, args.score_scale, args.mapping, matcher)
+    except (OSError, ValueError, TraktMatchError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result["summary"], ensure_ascii=False, indent=2))
