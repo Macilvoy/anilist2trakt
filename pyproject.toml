@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "anilist2trakt"
 version = "0.3.0"
-description = "Offline converter for AniList exports to Trakt import files"
+description = "AniList exporter and local-first Trakt import converter"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
