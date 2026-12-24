@@ -101,16 +101,17 @@ def _load_mapping(path: Path | None) -> dict[str, dict[str, str]]:
     if path is None:
         return {}
     result: dict[str, dict[str, str]] = {}
+    seen_ids: set[str] = set()
     for row in _read_csv(path):
         anilist_id = (row.get("anilist_id") or row.get("media_id") or "").strip()
         if not anilist_id:
             raise ValueError(f"{path}: every mapping row must have anilist_id")
-        ids = {field: (row.get(field) or "").strip() for field in ID_FIELDS}
-        if not any(ids.values()):
-            continue
-        if anilist_id in result:
+        if anilist_id in seen_ids:
             raise ValueError(f"{path}: duplicate AniList ID {anilist_id}")
-        result[anilist_id] = ids
+        seen_ids.add(anilist_id)
+        ids = {field: (row.get(field) or "").strip() for field in ID_FIELDS}
+        if any(ids.values()):
+            result[anilist_id] = ids
     return result
 
 
