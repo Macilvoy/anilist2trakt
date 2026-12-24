@@ -315,6 +315,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--anilist-username cannot be combined with --export-zip, --anime, or --manga")
     if args.anilist_token and not args.anilist_username:
         parser.error("--anilist-token requires --anilist-username")
+    if args.anilist_username and args.score_scale not in (None, 100):
+        parser.error("direct AniList API exports request scores in POINT_100 format; use --score-scale 100 or omit it")
     if args.export_zip and (args.anime or args.manga):
         parser.error("--export-zip cannot be combined with --anime or --manga")
     if not args.anilist_username and not args.export_zip and not args.anime and not args.manga:
@@ -325,7 +327,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             exported = AniListClient(access_token=args.anilist_token).export(args.anilist_username, args.output_dir)
             anime_path = Path(exported["anime_csv"])
             manga_path = Path(exported["manga_csv"])
-            result = convert(anime_path, manga_path, args.output_dir, args.score_scale, args.mapping, matcher)
+            result = convert(anime_path, manga_path, args.output_dir, 100, args.mapping, matcher)
             result["anilist_export"] = exported
             (args.output_dir / "conversion_report.json").write_text(
                 json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
