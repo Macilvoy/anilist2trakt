@@ -117,7 +117,7 @@ def _load_mapping(path: Path | None) -> dict[str, dict[str, str]]:
 
 
 def _convert_rows(
-    rows: Iterable[Mapping[str, str]], source: Path, kind: str, mapping: Mapping[str, dict[str, str]],
+    rows: Iterable[Mapping[str, str]], source: Path, mapping: Mapping[str, dict[str, str]],
     score_scale: int | None, history: list[dict[str, str]], watchlist: list[dict[str, str]],
     matches: Mapping[str, dict] | None = None,
 ) -> list[EntryResult]:
@@ -131,8 +131,6 @@ def _convert_rows(
                            match_candidates=match_info.get("candidates", []))
         if not any(str(v).strip() for v in row.values() if v is not None):
             item.decision, item.reason = "skipped", "blank row"
-        elif kind == "manga":
-            item.decision, item.reason = "manual_review", "Trakt does not provide a manga catalog/list equivalent"
         elif not title or not anilist_id:
             item.decision, item.reason = "manual_review", "AniList ID or title missing"
         elif status not in {"COMPLETED", "PLANNING"}:
@@ -169,7 +167,7 @@ def _convert_rows(
     return report
 
 
-def convert(anime: Path | None, manga: Path | None, output_dir: Path,
+def convert(anime: Path | None, output_dir: Path,
             score_scale: int | None, mapping_path: Path | None = None,
             matcher: TraktCatalogMatcher | None = None) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -188,11 +186,10 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
     history: list[dict[str, str]] = []
     watchlist: list[dict[str, str]] = []
     report: list[EntryResult] = []
-    for path, kind in ((anime, "anime"), (manga, "manga")):
-        if path is not None:
-            if not path.is_file():
-                raise FileNotFoundError(path)
-            report.extend(_convert_rows(_read_csv(path), path, kind, mapping, score_scale, history, watchlist, matches))
+    if anime is not None:
+        if not anime.is_file():
+            raise FileNotFoundError(anime)
+        report.extend(_convert_rows(_read_csv(anime), anime, mapping, score_scale, history, watchlist, matches))
 
     # Keep user-edited IDs, expose automatic matches, and append newly seen source entries.
     template = output_dir / "id_mapping_template.csv"
