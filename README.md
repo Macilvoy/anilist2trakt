@@ -107,7 +107,7 @@ The conversion creates:
 
 - `id_mapping_template.csv` — AniList IDs and titles with blank external-ID columns.
 - `conversion_report.json` — every source row, preserved source fields, decisions, match candidates, and warnings.
-- `trakt_match_review.csv` — candidate rows for ambiguous or unmatched catalog searches, including candidate titles, years, IDs, confidence, and links where Trakt returned candidates.
+- `trakt_match_review.csv` — every unresolved entry, including ambiguous matches, missing catalog IDs, and AniList statuses that Trakt's importer cannot represent; candidate titles, years, IDs, confidence, and links are included when Trakt returns candidates.
 - `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
 
 **Automatic matching (recommended first pass):** create a [Trakt API application](https://trakt.tv/oauth/applications) to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A **Client ID** identifies your Trakt API application. It is not your Trakt username, account ID, password, Client Secret, or OAuth access token. You only need the Client ID: this tool searches Trakt's public catalog and never signs in to or changes your Trakt account.
@@ -178,7 +178,7 @@ Only mapped completed entries receive a rating in the history CSV. A rating is c
 
 Other important constraints:
 
-- `CURRENT`, `PAUSED`, `DROPPED`, and `REPEATING` have no exact equivalent in this simple Trakt import workflow. They are retained for manual review.
+- `CURRENT`, `PAUSED`, `DROPPED`, and `REPEATING` have no exact equivalent in this simple Trakt import workflow. They are retained in the review CSV with a reason instead of being silently omitted.
 - AniList list start/completion dates are not necessarily actual watch timestamps. By default, the converter leaves `watched_at` and `watchlisted_at` blank. If you explicitly want to use AniList's list completion date as an approximation, pass `--use-anilist-completion-date`; the value is normalized to UTC ISO-8601. This is opt-in because list completion is not proof of the actual viewing time. AniList list-entry creation dates are not used as watchlist timestamps.
 - Repeat counts, notes, and episode progress remain in the report.
 - A title/year is included in the mapping template for human matching, but is not treated as an importer catalog ID.
