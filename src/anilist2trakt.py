@@ -89,6 +89,12 @@ def _rating(raw: str, scale: int | None) -> str:
     return str(max(1, min(10, int(score * 10 / scale + 0.5))))
 
 
+def _preferred_ids(ids: Mapping[str, str]) -> dict[str, str]:
+    """Emit one canonical external ID per CSV row, preferring Trakt's own ID."""
+    selected = next((key for key in ("trakt_id", "tmdb_id", "imdb_id", "tvdb_id") if ids.get(key)), "")
+    return {key: (ids.get(key, "") if key == selected else "") for key in ID_FIELDS}
+
+
 def _load_mapping(path: Path | None) -> dict[str, dict[str, str]]:
     if path is None:
         return {}
@@ -137,7 +143,7 @@ def _convert_rows(
                 else:
                     item.decision, item.reason = "needs_id", "No Trakt/IMDb/TMDB/TVDB catalog ID supplied; title-only rows are not importable"
             else:
-                output = {k: ids.get(k, "") for k in ID_FIELDS}
+                output = _preferred_ids(ids)
                 media_type = "movie" if _value(row, "format").upper() == "MOVIE" else "show"
                 output.update({"type": media_type, "watched_at": "", "watchlisted_at": "",
                                "rating": _rating(_value(row, "score"), score_scale), "rated_at": ""})
