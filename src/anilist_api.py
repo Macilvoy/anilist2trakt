@@ -69,8 +69,8 @@ query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perCh
 """
 
 CSV_FIELDS = (
-    "media_id", "media_name_english", "media_name_romaji", "media_name_native",
-    "media_start_year", "media_format", "list_status", "list_score",
+    "list_entry_id", "media_id", "media_name_english", "media_name_romaji", "media_name_native",
+    "media_start_year", "media_start_date", "media_end_date", "media_format", "list_status", "list_score",
     "list_progress", "list_progress_volumes", "list_repeat", "list_priority", "list_advanced_scores",
     "list_private", "list_notes", "list_started_at", "list_completed_at",
     "list_updated_at", "list_created_at", "list_hidden_from_status_lists",
@@ -215,11 +215,14 @@ class AniListClient:
                 title = media.get("title") or {}
                 start_date = media.get("startDate") or {}
                 row = {
+                    "list_entry_id": entry.get("id", ""),
                     "media_id": media.get("id", ""),
                     "media_name_english": title.get("english") or "",
                     "media_name_romaji": title.get("romaji") or "",
                     "media_name_native": title.get("native") or "",
                     "media_start_year": start_date.get("year") or media.get("seasonYear") or "",
+                    "media_start_date": self._date(media.get("startDate")),
+                    "media_end_date": self._date(media.get("endDate")),
                     "media_format": media.get("format") or "",
                     "list_status": entry.get("status") or "",
                     "list_score": entry.get("score") if entry.get("score") is not None else "",
