@@ -66,7 +66,7 @@ def read_csv_rows(path):
 
 
 class AniListExporterTests(unittest.TestCase):
-    def test_exports_anime_and_manga_and_preserves_custom_list_metadata(self):
+    def test_exports_anime_and_preserves_custom_list_metadata(self):
         anime_entry = collection_entry(1, 123, "Example")
         duplicate = collection_entry(1, 123, "Example")
         custom_only = collection_entry(2, 456, "Custom Only", "PLANNING")
@@ -89,8 +89,7 @@ class AniListExporterTests(unittest.TestCase):
                 result = AniListClient().export("sample_user", out)
 
             self.assertEqual(result["anime_entries"], 2)
-            self.assertEqual(result["manga_entries"], 1)
-            self.assertEqual(mocked.call_count, 2)
+            self.assertEqual(mocked.call_count, 1)
             self.assertIn("MediaListCollection", mocked.call_args_list[0].args[0].data.decode())
             self.assertIn("score(format: POINT_100)", mocked.call_args_list[0].args[0].data.decode())
             anime_rows = read_csv_rows(out / "anilist_anime.csv")
@@ -129,7 +128,7 @@ class AniListExporterTests(unittest.TestCase):
                 with patch("anilist_api.time.sleep"):
                     result = AniListClient().export("chunked_user", Path(temp))
             self.assertEqual(result["anime_entries"], 2)
-            self.assertEqual(mocked.call_count, 3)
+            self.assertEqual(mocked.call_count, 2)
             first_vars = json.loads(mocked.call_args_list[0].args[0].data)["variables"]
             second_vars = json.loads(mocked.call_args_list[1].args[0].data)["variables"]
             self.assertEqual(first_vars["chunk"], 1)
@@ -172,12 +171,9 @@ class AniListExporterTests(unittest.TestCase):
             def export(self, username, output_dir, progress_callback=None):
                 output_dir.mkdir(parents=True, exist_ok=True)
                 anime = output_dir / "anilist_anime.csv"
-                manga = output_dir / "anilist_manga.csv"
                 anime.write_text("media_id,media_name_english,media_format,list_status,list_score\n1,Example,TV,COMPLETED,85\n", encoding="utf-8")
-                manga.write_text("media_id,media_name_english,list_status\n", encoding="utf-8")
-                return {"username": username, "anime_entries": 1, "manga_entries": 0,
-                        "anime_csv": str(anime), "manga_csv": str(manga),
-                        "snapshot": str(output_dir / "anilist_snapshot.json")}
+                return {"username": username, "anime_entries": 1,
+                        "anime_csv": str(anime), "snapshot": str(output_dir / "anilist_snapshot.json")}
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "out"
             with patch("anilist2trakt.AniListClient", FakeAniListClient):
