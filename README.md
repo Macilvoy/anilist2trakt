@@ -1,12 +1,12 @@
 # AniList → Trakt
 
-Convert an AniList data export into CSV files for Trakt's data importer.
+Export anime and manga directly from AniList, then convert the anime list into CSV files for Trakt's data importer. Existing CSV and ZIP imports remain supported.
 
 This is a **local-first converter**. Normal conversion runs entirely offline and writes files locally. Optional `--match` mode contacts Trakt's public catalog-search API using your Trakt application client ID; it does not request your account password or OAuth token, access private account data, modify your Trakt account, or upload your AniList export.
 
 ## What it does
 
-- Reads AniList anime and manga CSV exports (common header variants supported).
+- Fetches public anime and manga lists directly from AniList by username through the official GraphQL API; private lists are supported with an AniList OAuth access token.\n- Traverses standard status lists and custom lists, deduplicates entries that appear in multiple groups, and preserves the full API response in a local JSON snapshot.\n- Reads AniList anime and manga CSV exports (common header variants supported).
 - Maps `COMPLETED` anime entries to Trakt watched history and `PLANNING` entries to the Trakt watchlist.
 - Preserves original AniList rows and conversion decisions in `conversion_report.json`.
 - Creates an ID-mapping template because AniList media IDs are not valid Trakt catalog IDs.
@@ -45,7 +45,7 @@ If you have a manga export, include it for reporting (manga is not exported to T
 python -m anilist2trakt --anime anime.csv --manga manga.csv --output-dir out
 ```
 
-The first run creates:
+The conversion creates:
 
 - `id_mapping_template.csv` — AniList IDs and titles with blank external-ID columns.
 - `conversion_report.json` — every source row, preserved source fields, decisions, match candidates, and warnings.
@@ -77,6 +77,14 @@ python -m anilist2trakt --anime anime.csv --mapping out\id_mapping_template.csv 
 ```
 
 Only mapped completed entries receive a rating in the history CSV. A rating is converted to Trakt's integer 1–10 scale. The converter does not fabricate a `rated_at` date.
+
+## AniList API behaviour and limitations
+
+- Public and unlisted lists can be fetched without authentication. Private lists require the account owner's OAuth access token. AniList does not support OAuth scopes; treat the token as a sensitive credential and do not share it.
+- The exporter requests anime and manga separately, walks every returned status/custom-list group, and deduplicates repeated appearances of the same list entry.
+- AniList currently documents a temporary API limit of 30 requests per minute (normally 90). Requests are spaced conservatively, and HTTP 429 responses honour `Retry-After` with bounded retries.
+- AniList currently documents that `MediaListCollection` returns at most the 11,000 most recently updated unique entries per media type. The raw snapshot records this limitation; the exporter does not claim to bypass it.
+- The API export is read-only. AniList and Trakt credentials are never written into the JSON snapshot.
 
 ## Output semantics and limitations
 
