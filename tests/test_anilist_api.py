@@ -60,6 +60,11 @@ class Response:
         return json.dumps(self.payload).encode("utf-8")
 
 
+def read_csv_rows(path):
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream))
+
+
 class AniListExporterTests(unittest.TestCase):
     def test_exports_anime_and_manga_and_preserves_custom_list_metadata(self):
         anime_entry = collection_entry(1, 123, "Example")
@@ -88,7 +93,7 @@ class AniListExporterTests(unittest.TestCase):
             self.assertEqual(mocked.call_count, 2)
             self.assertIn("MediaListCollection", mocked.call_args_list[0].args[0].data.decode())
             self.assertIn("score(format: POINT_100)", mocked.call_args_list[0].args[0].data.decode())
-            anime_rows = list(csv.DictReader((out / "anilist_anime.csv").open(encoding="utf-8-sig")))
+            anime_rows = read_csv_rows(out / "anilist_anime.csv")
             self.assertEqual(len(anime_rows), 2)
             self.assertEqual(anime_rows[0]["media_id"], "123")
             self.assertEqual(anime_rows[0]["list_entry_id"], "1")
@@ -130,7 +135,7 @@ class AniListExporterTests(unittest.TestCase):
             self.assertEqual(first_vars["chunk"], 1)
             self.assertEqual(second_vars["chunk"], 2)
             self.assertEqual(first_vars["perChunk"], 500)
-            rows = list(csv.DictReader((Path(temp) / "anilist_anime.csv").open(encoding="utf-8-sig")))
+            rows = read_csv_rows(Path(temp) / "anilist_anime.csv")
             self.assertEqual(len(rows), 2)
             self.assertEqual(json.loads(rows[0]["list_names"]), ["Completed", "Favorites"])
             snapshot = json.loads((Path(temp) / "anilist_snapshot.json").read_text(encoding="utf-8"))
