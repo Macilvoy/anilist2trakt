@@ -80,11 +80,14 @@ class AniListExporterTests(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "out"
+            out.mkdir(parents=True)
+            (out / "anilist_manga.csv").write_text("legacy manga data", encoding="utf-8")
             with patch("anilist_api.urlopen", side_effect=[Response(x) for x in responses]) as mocked, \
                  patch("anilist_api.time.sleep"):
                 result = AniListClient().export("sample_user", out)
 
             self.assertEqual(result["anime_entries"], 2)
+            self.assertFalse((out / "anilist_manga.csv").exists())
             self.assertEqual(mocked.call_count, 1)
             self.assertIn("MediaListCollection", mocked.call_args_list[0].args[0].data.decode())
             self.assertIn("score(format: POINT_100)", mocked.call_args_list[0].args[0].data.decode())
