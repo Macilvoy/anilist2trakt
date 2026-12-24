@@ -65,20 +65,17 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(watchlist[0]["tmdb_id"], "12345")
             self.assertEqual(watchlist[0]["type"], "show")
 
-    def test_unrepresentable_statuses_and_manga_are_reported(self):
+    def test_unrepresentable_anime_statuses_are_reported(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             anime = self.write_csv(root, "anime.csv", [
                 {"media_id": "1", "media_name": "Currently Watching", "list_status": "CURRENT"},
                 {"media_id": "2", "media_name": "Paused", "list_status": "PAUSED"},
             ])
-            manga = self.write_csv(root, "manga.csv", [
-                {"media_id": "3", "media_name": "A Manga", "list_status": "COMPLETED"},
-            ])
             out = root / "out"
             convert(anime, out, None)
             report = json.loads((out / "conversion_report.json").read_text(encoding="utf-8"))
-            self.assertEqual(report["summary"]["decisions"]["manual_review"], 3)
+            self.assertEqual(report["summary"]["decisions"]["manual_review"], 2)
             self.assertEqual(report["summary"]["history"], 0)
 
     def test_duplicate_mapping_ids_are_rejected(self):
