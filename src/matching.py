@@ -1,0 +1,110 @@
+"""Conservative Trakt catalog search using the public Trakt API."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+from difflib import SequenceMatcher
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+
+class TraktMatchError(RuntimeError):
+    pass
+
+
+def _key(value: str) -> str:
+    value = (value or "").casefold()
+    value = re.sub(r"[^a-z0-9]+", " ", value)
+    return " ".join(value.split())
+
+
+def _similarity(left: str, right: str) -> float:
+    a, b = _key(left), _key(right)
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    return SequenceMatcher(None, a, b).ratio()
+
+
+class TraktCatalogMatcher:
+    def __init__(self, client_id: str | None = None, timeout: float = 15.0,
+                 threshold: float = 0.94, margin: float = 0.10,
+                 pause_seconds: float = 0.15):
+        self.client_id = client_id or os.environ.get("TRAKT_CLIENT_ID", "")
+        if not self.client_id:
+            raise TraktMatchError("Trakt matching requires --trakt-client-id or TRAKT_CLIENT_ID.")
+        self.timeout = timeout
+        self.threshold = threshold
+        self.margin = margin
+        self.pause_seconds = pause_seconds
+        self.cache: dict[tuple[str, str], dict] = {}
+
+    def _search(self, title: str) -> list[dict]:
+        cache_key = (_key(title), "show")
+        if cache_key in self.cache:
+            return self.cache[cache_key].get("results", [])
+        params = urlencode({"query": title, "extended": "full", "limit": 10})
+        request = Request(
+            f"https://api.trakt.tv/search/show?{params}",
+            headers={
+                "Content-Type": "application/json",
+                "trakt-api-version": "2",
+                "trakt-api-key": self.client_id,
+                "User-Agent": "anilist2trakt/0.2.0",
+            },
+        )
+        try:
+            with urlopen(request, timeout=self.timeout) as response:
+                data = json.loads(response.read().decode("utf-8"))
+        except HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:500]
+            raise TraktMatchError(f"Trakt search returned HTTP {exc.code}: {detail}") from exc
+        except (URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise TraktMatchError(f"Trakt catalog search failed: {exc}") from exc
+        if not isinstance(data, list):
+            raise TraktMatchError("Trakt search returned an unexpected response.")
+        self.cache[cache_key] = {"results": data}
+        time.sleep(self.pause_seconds)
+        return data
+
+    def match_show(self, title: str, year: str = "") -> dict:
+        results = self._search(title)
+        ranked = []
+        for result in results:
+            if result.get("type") != "show":
+                continue
+            show = result.get("show") or {}
+            candidate_title = show.get("title") or ""
+            candidate_year = str(show.get("year") or "")
+            similarity = _similarity(title, candidate_title)
+            year_match = bool(year and candidate_year and str(year) == candidate_year)
+            # Prefer a matching year, but never let year alone override a poor title match.
+            confidence = min(1.0, similarity + (0.04 if year_match else 0.0))
+            ids = show.get("ids") or {}
+            if not ids.get("trakt"):
+                continue
+            ranked.append({
+                "title": candidate_title,
+                "year": candidate_year,
+                "trakt_id": str(ids.get("trakt") or ""),
+                "imdb_id": str(ids.get("imdb") or ""),
+                "tmdb_id": str(ids.get("tmdb") or ""),
+                "tvdb_id": str(ids.get("tvdb") or ""),
+                "similarity": round(similarity, 4),
+                "confidence": round(confidence, 4),
+                "year_match": year_match,
+                "trakt_url": f"https://trakt.tv/shows/{ids.get('slug') or ids.get('trakt')}",
+            })
+        ranked.sort(key=lambda x: (x["confidence"], x["similarity"]), reverse=True)
+        if not ranked:
+            return {"status": "not_found", "candidates": []}
+        best = ranked[0]
+        second = ranked[1]["confidence"] if len(ranked) > 1 else 0.0
+        decisive = best["confidence"] >= self.threshold and (best["confidence"] - second) >= self.margin
+        if decisive:
+            return {"status": "matched", "match": best, "candidates": ranked[:5]}
+        return {"status": "ambiguous", "candidates": ranked[:5]}
