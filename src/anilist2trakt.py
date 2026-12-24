@@ -328,7 +328,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = convert(anime_path, manga_path, args.output_dir, args.score_scale, args.mapping, matcher)
             result["anilist_export"] = exported
             (args.output_dir / "conversion_report.json").write_text(
-                json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+                json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
             )
             print(json.dumps({
                 "anilist_username": exported["username"],
