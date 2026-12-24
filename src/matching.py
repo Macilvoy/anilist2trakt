@@ -52,7 +52,7 @@ class TraktCatalogMatcher:
                 "Content-Type": "application/json",
                 "trakt-api-version": "2",
                 "trakt-api-key": self.client_id,
-                "User-Agent": "anilist2trakt/0.2.0",
+                "User-Agent": "anilist2trakt/0.3.0",
             },
         )
         try:
