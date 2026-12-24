@@ -50,7 +50,7 @@ $env:TRAKT_CLIENT_ID = "YOUR_TRAKT_CLIENT_ID"
 python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --match --output-dir out
 ```
 
-Private AniList lists require an OAuth access token. Create an AniList application in [AniList developer settings](https://anilist.co/settings/developer), complete its OAuth authorization flow, and set the resulting token in your environment. Prefer the environment variable over a command-line argument so the token is not saved in shell history:
+Private AniList lists require an OAuth access token. Create an AniList application in [AniList developer settings](https://anilist.co/settings/developer), then follow [AniList's official OAuth guide](https://docs.anilist.co/guide/auth/) to authorize the account and obtain a token. Set the resulting token in your environment. AniList tokens currently last one year and do not have a refresh-token flow, so you must authorize again after expiry. Prefer the environment variable over a command-line argument so the token is not saved in shell history:
 
 ```powershell
 $env:ANILIST_ACCESS_TOKEN = "YOUR_ANILIST_ACCESS_TOKEN"
