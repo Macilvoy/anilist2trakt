@@ -421,5 +421,22 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(self.read_csv(out / "trakt_history.csv")[0]["trakt_id"], "12345")
 
 
+    def test_review_csv_includes_unmapped_and_non_importable_statuses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "Needs catalog ID", "list_status": "COMPLETED"},
+                {"media_id": "2", "media_name": "Currently watching", "list_status": "CURRENT"},
+            ])
+            out = root / "out"
+            convert(anime, out, None)
+            rows = self.read_csv(out / "trakt_match_review.csv")
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["decision"], "needs_id")
+            self.assertIn("external catalog ID", rows[0]["reason"])
+            self.assertEqual(rows[1]["decision"], "manual_review")
+            self.assertIn("CURRENT", rows[1]["reason"])
+
+
 if __name__ == "__main__":
     unittest.main()
