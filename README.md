@@ -69,6 +69,23 @@ python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --match --outpu
 
 The equivalent explicit option is `--anilist-token`, but environment-variable configuration is safer. The token is sent only to AniList as a Bearer token. This tool performs read-only GraphQL queries; it does not modify your AniList lists or send your list to Trakt.
 
+The direct exporter prints a message before each API request and reports when each
+chunk has been received. If AniList times out, the connection fails, or the API
+rate-limits the request, it prints the retry reason and exact wait instead of
+appearing idle.
+
+Tune request behavior with environment variables (defaults shown):
+
+```powershell
+$env:ANILIST_REQUEST_TIMEOUT_SECONDS = "30"
+$env:ANILIST_MAX_RETRIES = "3"
+```
+
+The timeout is per HTTP request. Retries are additional attempts after the first;
+`ANILIST_MAX_RETRIES` accepts `0` through `10`. AniList's HTTP 429
+`Retry-After` value is honored, capped at five minutes per retry. Clear either
+variable to return to its default.
+
 The direct export creates:
 
 - `anilist_anime.csv` — a normalized local copy of the retrieved anime list.
