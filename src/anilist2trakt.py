@@ -10,6 +10,8 @@ import csv
 import json
 import re
 import sys
+import tempfile
+import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
@@ -258,8 +260,40 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
     return payload
 
 
+def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, Path | None]:
+    """Copy only known AniList CSV members to safe temporary paths."""
+    anime_names = {"anime.csv", "animelist.csv", "anime_list.csv"}
+    manga_names = {"manga.csv", "mangalist.csv", "manga_list.csv"}
+    selected: dict[str, list[str]] = {"anime": [], "manga": []}
+    try:
+        with zipfile.ZipFile(archive) as bundle:
+            for member in bundle.infolist():
+                if member.is_dir():
+                    continue
+                basename = Path(member.filename).name.casefold()
+                if basename in anime_names:
+                    selected["anime"].append(member.filename)
+                elif basename in manga_names:
+                    selected["manga"].append(member.filename)
+            for kind, names in selected.items():
+                if len(names) > 1:
+                    raise ValueError(f"{archive}: multiple {kind} CSV files found; pass a single CSV explicitly")
+            paths: dict[str, Path | None] = {"anime": None, "manga": None}
+            for kind, names in selected.items():
+                if names:
+                    target = destination / f"{kind}.csv"
+                    target.write_bytes(bundle.read(names[0]))
+                    paths[kind] = target
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"{archive}: not a valid ZIP archive") from exc
+    if not any(paths.values()):
+        raise ValueError(f"{archive}: no animeList.csv or mangaList.csv found")
+    return paths["anime"], paths["manga"]
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Convert AniList CSV exports into Trakt importer CSV files.")
+    parser.add_argument("--export-zip", type=Path, help="AniList export ZIP containing animeList.csv and/or mangaList.csv.")
     parser.add_argument("--anime", type=Path, help="AniList anime CSV export.")
     parser.add_argument("--manga", type=Path, help="AniList manga CSV export (reported, not imported).")
     parser.add_argument("--mapping", type=Path, help="CSV mapping anilist_id to trakt_id, imdb_id, tmdb_id, or tvdb_id.")
@@ -273,11 +307,18 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if not args.anime and not args.manga:
-        parser.error("provide --anime, --manga, or both")
+    if args.export_zip and (args.anime or args.manga):
+        parser.error("--export-zip cannot be combined with --anime or --manga")
+    if not args.export_zip and not args.anime and not args.manga:
+        parser.error("provide --export-zip, --anime, --manga, or both CSV files")
     try:
         matcher = TraktCatalogMatcher(client_id=args.trakt_client_id) if args.match else None
-        result = convert(args.anime, args.manga, args.output_dir, args.score_scale, args.mapping, matcher)
+        if args.export_zip:
+            with tempfile.TemporaryDirectory(prefix="anilist2trakt-") as temp:
+                anime_path, manga_path = _extract_export_zip(args.export_zip, Path(temp))
+                result = convert(anime_path, manga_path, args.output_dir, args.score_scale, args.mapping, matcher)
+        else:
+            result = convert(args.anime, args.manga, args.output_dir, args.score_scale, args.mapping, matcher)
     except (OSError, ValueError, TraktMatchError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
