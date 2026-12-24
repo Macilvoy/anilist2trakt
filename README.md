@@ -48,7 +48,8 @@ python -m anilist2trakt --anime anime.csv --manga manga.csv --output-dir out
 The first run creates:
 
 - `id_mapping_template.csv` — AniList IDs and titles with blank external-ID columns.
-- `conversion_report.json` — every source row, preserved source fields, decisions, and warnings.
+- `conversion_report.json` — every source row, preserved source fields, decisions, match candidates, and warnings.
+- `trakt_match_review.csv` — candidate rows for ambiguous or unmatched catalog searches, ready for manual review.
 - `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
 
 **Automatic matching (recommended first pass):** create a Trakt API application to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A client ID is not an account password or OAuth access token; this workflow only performs public catalog searches and never writes to your Trakt account. Run:
@@ -57,7 +58,7 @@ The first run creates:
 python -m anilist2trakt --anime anime.csv --match --output-dir out
 ```
 
-Matching uses Trakt's show search endpoint, compares normalized titles, considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
+Matching searches Trakt's movie or show catalog based on AniList's `media_format`, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
 
 **Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. Keep the `anilist_id` column unchanged. Then rerun:
 
@@ -79,10 +80,11 @@ Only mapped completed entries receive a rating in the history CSV. A rating is c
 
 ## Output semantics and limitations
 
-- `trakt_history.csv`: completed anime entries with supplied external IDs. They are emitted as `type=show`; Trakt may mark every episode of the show watched. AniList progress is not episode-level watch history and is not translated into episode rows.
+- `trakt_history.csv`: completed anime entries with supplied external IDs. TV entries are emitted as `type=show`; AniList `MOVIE` entries are emitted as `type=movie`. A show-level entry may mark every episode watched. AniList progress is not episode-level watch history and is not translated into episode rows.
 - `trakt_watchlist.csv`: planning entries with supplied external IDs.
 - `conversion_report.json`: complete source data and decisions, including entries requiring IDs or manual review.
 - `id_mapping_template.csv`: a convenient starting point for matching AniList items to Trakt's catalog.
+- `trakt_match_review.csv`: unresolved Trakt candidates with IDs, years, confidence, and links.
 
 Other important constraints:
 
