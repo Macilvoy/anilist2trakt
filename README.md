@@ -69,10 +69,13 @@ python -m anilist2trakt --anilist-username YOUR_ANILIST_USERNAME --match --outpu
 
 The equivalent explicit option is `--anilist-token`, but environment-variable configuration is safer. The token is sent only to AniList as a Bearer token. This tool performs read-only GraphQL queries; it does not modify your AniList lists or send your list to Trakt.
 
-The direct exporter prints a message before each API request and reports when each
-chunk has been received. If AniList times out, the connection fails, or the API
-rate-limits the request, it prints the retry reason and exact wait instead of
-appearing idle.
+Progress is printed to the terminal's standard error throughout the full run:
+AniList reports each chunk request, retries, waits, and received entry counts;
+Trakt reports the current title and completed/total count, exact-versus-broad
+catalog requests, candidate counts, matching decisions, and running matched /
+ambiguous / not-found totals; conversion then reports its output-writing stage
+and final decision totals. The JSON summary remains on standard output. This
+makes long stages observable instead of leaving the terminal apparently idle.
 
 Tune request behavior with environment variables (defaults shown):
 
