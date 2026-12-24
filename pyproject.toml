@@ -17,4 +17,4 @@ anilist2trakt = "anilist2trakt:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-py-modules = ["anilist2trakt"]
+py-modules = ["anilist2trakt", "matching"]
