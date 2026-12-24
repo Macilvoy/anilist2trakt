@@ -77,10 +77,6 @@ class AniListExporterTests(unittest.TestCase):
                 {"name": "Favorites", "isCustomList": True, "isSplitCompletedList": False,
                  "entries": [duplicate, custom_only]},
             ]}}},
-            {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": [
-                {"name": "Manga", "isCustomList": False, "isSplitCompletedList": False,
-                 "entries": [collection_entry(3, 789, "Manga Entry", fmt="MANGA")]},
-            ]}}},
         ]
         with tempfile.TemporaryDirectory() as temp:
             out = Path(temp) / "out"
@@ -122,9 +118,8 @@ class AniListExporterTests(unittest.TestCase):
             {"name": "Favorites", "isCustomList": True, "isSplitCompletedList": False,
              "entries": [collection_entry(1, 123, "First"), collection_entry(2, 456, "Second")]},
         ]}}}
-        manga = {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": []}}}
         with tempfile.TemporaryDirectory() as temp:
-            with patch("anilist_api.urlopen", side_effect=[Response(first), Response(second), Response(manga)]) as mocked:
+            with patch("anilist_api.urlopen", side_effect=[Response(first), Response(second)]) as mocked:
                 with patch("anilist_api.time.sleep"):
                     result = AniListClient().export("chunked_user", Path(temp))
             self.assertEqual(result["anime_entries"], 2)
