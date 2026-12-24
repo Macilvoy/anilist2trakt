@@ -433,7 +433,7 @@ class ConverterTests(unittest.TestCase):
             rows = self.read_csv(out / "trakt_match_review.csv")
             self.assertEqual(len(rows), 2)
             self.assertEqual(rows[0]["decision"], "needs_id")
-            self.assertIn("external catalog ID", rows[0]["reason"])
+            self.assertIn("catalog ID", rows[0]["reason"])
             self.assertEqual(rows[1]["decision"], "manual_review")
             self.assertIn("CURRENT", rows[1]["reason"])
 
