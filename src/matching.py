@@ -153,9 +153,10 @@ class TraktCatalogMatcher:
 
         def consume(query_title: str) -> None:
             for result in self._search(query_title, media_type):
-                if result.get("type") != media_type:
+                media = result.get(media_type) or result.get("show") or result.get("movie") or {}
+                result_type = result.get("type")
+                if result_type not in (None, media_type) and not result.get(media_type):
                     continue
-                media = result.get(media_type) or {}
                 candidate_title = media.get("title") or ""
                 candidate_year = str(media.get("year") or "")
                 ids = media.get("ids") or {}
