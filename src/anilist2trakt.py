@@ -215,6 +215,25 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
             if source_id not in seen:
                 writer.writerow((source_id, ids["trakt_id"], ids["imdb_id"], ids["tmdb_id"], ids["tvdb_id"], "", ""))
 
+    with (output_dir / "trakt_match_review.csv").open("w", encoding="utf-8-sig", newline="") as f:
+        review_fields = ("anilist_id", "source_title", "source_year", "match_status", "candidate_title",
+                         "candidate_year", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id",
+                         "confidence", "trakt_url")
+        writer = csv.DictWriter(f, fieldnames=review_fields)
+        writer.writeheader()
+        for item in report:
+            if item.match_status not in {"ambiguous", "not_found"}:
+                continue
+            candidates = item.match_candidates or [{}]
+            for candidate in candidates:
+                writer.writerow({
+                    "anilist_id": item.anilist_id,
+                    "source_title": item.title,
+                    "source_year": _year(item.source_data.get("media_start_year", item.source_data.get("start_year", ""))),
+                    "match_status": item.match_status,
+                    **{key: candidate.get(key, "") for key in review_fields[4:]},
+                })
+
     for filename, rows in (("trakt_history.csv", history), ("trakt_watchlist.csv", watchlist)):
         with (output_dir / filename).open("w", encoding="utf-8-sig", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=TRAKT_FIELDS)
@@ -226,7 +245,8 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
         counts[item.decision] = counts.get(item.decision, 0) + 1
     payload = {"tool": "anilist2trakt", "version": "0.2.0", "score_scale": score_scale,
                "summary": {"total": len(report), "history": len(history), "watchlist": len(watchlist),
-                           "needs_id": counts.get("needs_id", 0), "decisions": counts},
+                           "needs_id": counts.get("needs_id", 0), "ambiguous_matches": counts.get("ambiguous_match", 0),
+                           "not_found": counts.get("not_found", 0), "decisions": counts},
                "entries": [asdict(item) for item in report]}
     (output_dir / "conversion_report.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return payload
