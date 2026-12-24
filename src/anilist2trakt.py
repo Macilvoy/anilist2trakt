@@ -339,6 +339,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "anilist_username": exported["username"],
                 "anilist_anime_entries": exported["anime_entries"],
                 "anilist_manga_entries": exported["manga_entries"],
+                "anilist_truncated_types": exported.get("truncated_types", []),
                 **result["summary"],
             }, ensure_ascii=False, indent=2))
             print(f"Output written to: {args.output_dir.resolve()}")
