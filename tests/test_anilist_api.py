@@ -1,0 +1,133 @@
+import csv
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from anilist_api import AniListClient, AniListExportError, CSV_FIELDS
+
+
+def collection_entry(entry_id, media_id, title, status="COMPLETED", fmt="TV"):
+    return {
+        "id": entry_id,
+        "status": status,
+        "score": 8,
+        "progress": 12,
+        "progressVolumes": 0,
+        "repeat": 1,
+        "priority": 0,
+        "private": False,
+        "notes": "local note",
+        "hiddenFromStatusLists": False,
+        "customLists": ["Favorites"],
+        "startedAt": {"year": 2020, "month": 1, "day": 2},
+        "completedAt": {"year": 2021, "month": 3, "day": 4},
+        "updatedAt": 1700000000,
+        "createdAt": 1600000000,
+        "media": {
+            "id": media_id,
+            "title": {"romaji": title, "english": title + " English", "native": "原題"},
+            "format": fmt,
+            "status": "FINISHED",
+            "episodes": 12,
+            "chapters": None,
+            "volumes": None,
+            "startDate": {"year": 2020, "month": 1, "day": 1},
+            "endDate": {"year": 2021, "month": 1, "day": 1},
+            "season": "WINTER",
+            "seasonYear": 2020,
+            "countryOfOrigin": "JP",
+            "source": "MANGA",
+            "siteUrl": "https://anilist.co/anime/123",
+        },
+    }
+
+
+class Response:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+class AniListExporterTests(unittest.TestCase):
+    def test_exports_anime_and_manga_and_preserves_custom_list_metadata(self):
+        anime_entry = collection_entry(1, 123, "Example")
+        duplicate = collection_entry(1, 123, "Example")
+        custom_only = collection_entry(2, 456, "Custom Only", "PLANNING")
+        responses = [
+            {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": [
+                {"name": "Completed", "isCustomList": False, "isSplitCompletedList": False,
+                 "entries": [anime_entry]},
+                {"name": "Favorites", "isCustomList": True, "isSplitCompletedList": False,
+                 "entries": [duplicate, custom_only]},
+            ]}}},
+            {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": [
+                {"name": "Manga", "isCustomList": False, "isSplitCompletedList": False,
+                 "entries": [collection_entry(3, 789, "Manga Entry", fmt="MANGA")]},
+            ]}}},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "out"
+            with patch("anilist_api.urlopen", side_effect=[Response(x) for x in responses]) as mocked, \
+                 patch("anilist_api.time.sleep"):
+                result = AniListClient().export("sample_user", out)
+
+            self.assertEqual(result["anime_entries"], 2)
+            self.assertEqual(result["manga_entries"], 1)
+            self.assertEqual(mocked.call_count, 2)
+            self.assertIn("MediaListCollection", mocked.call_args_list[0].args[0].data.decode())
+            anime_rows = list(csv.DictReader((out / "anilist_anime.csv").open(encoding="utf-8-sig")))
+            self.assertEqual(len(anime_rows), 2)
+            self.assertEqual(anime_rows[0]["media_id"], "123")
+            self.assertEqual(anime_rows[0]["media_name_english"], "Example English")
+            self.assertEqual(anime_rows[0]["list_started_at"], "2020-01-02")
+            self.assertEqual(json.loads(anime_rows[0]["list_names"]), ["Completed", "Favorites"])
+            self.assertEqual(json.loads(anime_rows[1]["list_names"]), ["Favorites"])
+            self.assertEqual(set(anime_rows[0]), set(CSV_FIELDS))
+            snapshot = json.loads((out / "anilist_snapshot.json").read_text(encoding="utf-8"))
+            self.assertEqual(snapshot["username"], "sample_user")
+            self.assertIn("responses", snapshot)
+            self.assertEqual(snapshot["unique_entries"]["anime"], 2)
+
+    def test_private_access_token_is_sent_as_bearer_header(self):
+        payload = {"data": {"MediaListCollection": {"lists": []}}}
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("anilist_api.urlopen", side_effect=[Response(payload), Response(payload)]) as mocked, \
+                 patch("anilist_api.time.sleep"):
+                AniListClient(access_token="secret-token").export("private_user", Path(temp))
+            self.assertEqual(mocked.call_args_list[0].args[0].get_header("Authorization"), "Bearer secret-token")
+
+    def test_missing_or_inaccessible_user_list_is_reported(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("anilist_api.urlopen", return_value=Response({"data": {"MediaListCollection": None}})), \
+                 patch("anilist_api.time.sleep"):
+                with self.assertRaisesRegex(AniListExportError, "username"):
+                    AniListClient().export("not_a_user", Path(temp))
+
+    def test_graphql_errors_are_not_silently_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            payload = {"errors": [{"message": "Invalid query", "status": 400}], "data": None}
+            with patch("anilist_api.urlopen", return_value=Response(payload)), \
+                 patch("anilist_api.time.sleep"):
+                with self.assertRaisesRegex(AniListExportError, "GraphQL error"):
+                    AniListClient().export("sample_user", Path(temp))
+
+    def test_empty_username_is_rejected_before_network_access(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("anilist_api.urlopen") as mocked:
+                with self.assertRaisesRegex(AniListExportError, "cannot be empty"):
+                    AniListClient().export("  ", Path(temp))
+                mocked.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()
