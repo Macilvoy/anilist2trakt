@@ -353,13 +353,14 @@ def convert(anime: Path | None, output_dir: Path,
                 writer.writerow((source_id, ids["trakt_id"], ids["imdb_id"], ids["tmdb_id"], ids["tvdb_id"], "", ""))
 
     with (output_dir / "trakt_match_review.csv").open("w", encoding="utf-8-sig", newline="") as f:
-        review_fields = ("anilist_id", "source_title", "source_year", "match_status", "candidate_title",
-                         "candidate_year", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id",
-                         "confidence", "trakt_url")
+        review_fields = ("anilist_id", "source_title", "source_year", "decision", "match_status",
+                         "reason", "candidate_title", "candidate_year", "trakt_id", "imdb_id",
+                         "tmdb_id", "tvdb_id", "confidence", "trakt_url")
         writer = csv.DictWriter(f, fieldnames=review_fields)
         writer.writeheader()
         for item in report:
-            if item.match_status not in {"ambiguous", "not_found"}:
+            unresolved = item.decision in {"ambiguous_match", "not_found", "needs_id", "manual_review"}
+            if not unresolved and item.match_status not in {"ambiguous", "not_found"}:
                 continue
             candidates = item.match_candidates or [{}]
             for candidate in candidates:
@@ -367,7 +368,9 @@ def convert(anime: Path | None, output_dir: Path,
                     "anilist_id": item.anilist_id,
                     "source_title": item.title,
                     "source_year": _year(item.source_data.get("media_start_year", item.source_data.get("start_year", ""))),
+                    "decision": item.decision,
                     "match_status": item.match_status,
+                    "reason": item.reason,
                     "candidate_title": candidate.get("title", candidate.get("candidate_title", "")),
                     "candidate_year": candidate.get("year", candidate.get("candidate_year", "")),
                     **{key: candidate.get(key, "") for key in ("trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "confidence", "trakt_url")},
