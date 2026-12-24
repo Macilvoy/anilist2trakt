@@ -11,6 +11,7 @@ This is an **offline converter**. It reads files exported from AniList and write
 - Preserves original AniList rows and conversion decisions in `conversion_report.json`.
 - Creates an ID-mapping template because AniList media IDs are not valid Trakt catalog IDs.
 - Emits import rows only when a real Trakt, IMDb, TMDB, or TVDB ID has been supplied.
+- Can search Trakt's public catalog and auto-fill high-confidence show matches; ambiguous matches stay in the review report.
 - Optionally converts scores to Trakt's 1–10 scale when you explicitly provide the AniList score scale.
 
 ## Why an ID mapping file is required
@@ -50,7 +51,15 @@ The first run creates:
 - `conversion_report.json` — every source row, preserved source fields, decisions, and warnings.
 - `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
 
-Fill at least one external ID column in `id_mapping_template.csv` for each anime you want to import. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. Keep the `anilist_id` column unchanged. Then rerun:
+**Automatic matching (recommended first pass):** create a Trakt API application to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A client ID is not an account password or OAuth access token; this workflow only performs public catalog searches and never writes to your Trakt account. Run:
+
+```powershell
+python -m anilist2trakt --anime anime.csv --match --output-dir out
+```
+
+Matching uses Trakt's show search endpoint, compares normalized titles, considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
+
+**Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. Keep the `anilist_id` column unchanged. Then rerun:
 
 ```powershell
 python -m anilist2trakt --anime anime.csv --mapping out\id_mapping_template.csv --output-dir out
