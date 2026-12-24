@@ -52,7 +52,7 @@ The first run creates:
 - `trakt_match_review.csv` — candidate rows for ambiguous or unmatched catalog searches, ready for manual review.
 - `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
 
-**Automatic matching (recommended first pass):** create a Trakt API application to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A client ID is not an account password or OAuth access token; this workflow only performs public catalog searches and never writes to your Trakt account. Run:
+**Automatic matching (recommended first pass):** create a [Trakt API application](https://trakt.tv/oauth/applications) to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A client ID is not an account password or OAuth access token; this workflow only performs public catalog searches and never writes to your Trakt account. Run:
 
 ```powershell
 python -m anilist2trakt --anime anime.csv --match --output-dir out
@@ -60,7 +60,7 @@ python -m anilist2trakt --anime anime.csv --match --output-dir out
 
 Matching searches Trakt's movie or show catalog based on AniList's `media_format`, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
 
-**Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. Keep the `anilist_id` column unchanged. Then rerun:
+**Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. The output selects one identifier per item (preferring Trakt ID, then TMDB, IMDb, and TVDB) to avoid duplicate catalog matches. Keep the `anilist_id` column unchanged. Then rerun:
 
 ```powershell
 python -m anilist2trakt --anime anime.csv --mapping out\id_mapping_template.csv --output-dir out
