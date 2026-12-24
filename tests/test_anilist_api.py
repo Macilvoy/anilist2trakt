@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from anilist_api import AniListClient, AniListExportError, CSV_FIELDS
+from anilist2trakt import main
 
 
 def collection_entry(entry_id, media_id, title, status="COMPLETED", fmt="TV"):
@@ -148,6 +149,30 @@ class AniListExporterTests(unittest.TestCase):
                  patch("anilist_api.time.sleep"):
                 with self.assertRaisesRegex(AniListExportError, "GraphQL error"):
                     AniListClient().export("sample_user", Path(temp))
+
+    def test_cli_runs_direct_export_through_existing_conversion_pipeline(self):
+        class FakeAniListClient:
+            def __init__(self, access_token=None):
+                self.access_token = access_token
+            def export(self, username, output_dir):
+                output_dir.mkdir(parents=True, exist_ok=True)
+                anime = output_dir / "anilist_anime.csv"
+                manga = output_dir / "anilist_manga.csv"
+                anime.write_text("media_id,media_name_english,media_format,list_status,list_score\\n1,Example,TV,COMPLETED,85\\n", encoding="utf-8")
+                manga.write_text("media_id,media_name_english,list_status\\n", encoding="utf-8")
+                return {"username": username, "anime_entries": 1, "manga_entries": 0,
+                        "anime_csv": str(anime), "manga_csv": str(manga),
+                        "snapshot": str(output_dir / "anilist_snapshot.json")}
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp) / "out"
+            with patch("anilist2trakt.AniListClient", FakeAniListClient):
+                result = main(["--anilist-username", "sample_user", "--output-dir", str(out)])
+            self.assertEqual(result, 0)
+            self.assertTrue((out / "trakt_history.csv").is_file())
+            self.assertTrue((out / "anilist_anime.csv").is_file())
+            report = json.loads((out / "conversion_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["anilist_export"]["username"], "sample_user")
+            self.assertEqual(report["score_scale"], 100)
 
     def test_empty_username_is_rejected_before_network_access(self):
         with tempfile.TemporaryDirectory() as temp:
