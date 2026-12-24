@@ -1,7 +1,7 @@
 """Offline AniList export to Trakt CSV importer converter.
 
-AniList IDs are not Trakt catalog IDs. This tool requires an explicit mapping
-file before emitting importable rows; it never guesses catalog identifiers.
+AniList IDs are not Trakt catalog IDs. Importable rows require a supplied external
+catalog ID or a high-confidence match from Trakt's public catalog search.
 """
 from __future__ import annotations
 
@@ -141,7 +141,7 @@ def _convert_rows(
                 if match_info.get("status") == "ambiguous":
                     item.decision, item.reason = "ambiguous_match", "Several Trakt catalog candidates are plausible; select one in the mapping CSV"
                 elif match_info.get("status") == "not_found":
-                    item.decision, item.reason = "not_found", "No Trakt show candidate was found; add an external catalog ID manually"
+                    item.decision, item.reason = "not_found", "No Trakt catalog candidate was found; add an external catalog ID manually"
                 else:
                     item.decision, item.reason = "needs_id", "No Trakt/IMDb/TMDB/TVDB catalog ID supplied; title-only rows are not importable"
             else:
