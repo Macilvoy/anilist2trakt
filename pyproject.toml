@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "anilist2trakt"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline converter for AniList exports to Trakt import files"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Macilvoy" }]
 dependencies = []
 
