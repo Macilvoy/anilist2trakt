@@ -18,6 +18,7 @@ def collection_entry(entry_id, media_id, title, status="COMPLETED", fmt="TV"):
         "progressVolumes": 0,
         "repeat": 1,
         "priority": 0,
+        "advancedScores": [8.5, 9.0],
         "private": False,
         "notes": "local note",
         "hiddenFromStatusLists": False,
