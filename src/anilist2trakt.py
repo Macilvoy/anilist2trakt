@@ -158,15 +158,17 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
 
     # Always write a mapping template so unresolved AniList IDs can be enriched.
     template = output_dir / "id_mapping_template.csv"
-    with template.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(("anilist_id", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "title", "year"))
-        seen = set()
-        for item in report:
-            if item.anilist_id and item.anilist_id not in seen and item.decision in {"needs_id", "history", "watchlist"}:
-                seen.add(item.anilist_id)
-                writer.writerow((item.anilist_id, "", "", "", "", item.title,
-                                 _year(item.source_data.get("media_start_year", item.source_data.get("start_year", "")))))
+    # Never overwrite a user's completed mapping template on a subsequent run.
+    if not template.exists():
+        with template.open("w", encoding="utf-8-sig", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow(("anilist_id", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "title", "year"))
+            seen = set()
+            for item in report:
+                if item.anilist_id and item.anilist_id not in seen and item.decision in {"needs_id", "history", "watchlist"}:
+                    seen.add(item.anilist_id)
+                    writer.writerow((item.anilist_id, "", "", "", "", item.title,
+                                     _year(item.source_data.get("media_start_year", item.source_data.get("start_year", "")))))
 
     for filename, rows in (("trakt_history.csv", history), ("trakt_watchlist.csv", watchlist)):
         with (output_dir / filename).open("w", encoding="utf-8-sig", newline="") as f:
