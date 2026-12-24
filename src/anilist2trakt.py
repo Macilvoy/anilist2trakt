@@ -49,9 +49,10 @@ def _normalise(value: str) -> str:
 
 
 def _value(row: Mapping[str, str], key: str) -> str:
-    aliases = {_normalise(x) for x in ALIASES[key]}
-    for name, value in row.items():
-        if _normalise(name) in aliases and value is not None:
+    normalised = {_normalise(name): value for name, value in row.items()}
+    for alias in ALIASES[key]:
+        value = normalised.get(_normalise(alias))
+        if value is not None and str(value).strip():
             return str(value).strip()
     return ""
 
@@ -220,7 +221,7 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
     counts: dict[str, int] = {}
     for item in report:
         counts[item.decision] = counts.get(item.decision, 0) + 1
-    payload = {"tool": "anilist2trakt", "version": "0.1.0", "score_scale": score_scale,
+    payload = {"tool": "anilist2trakt", "version": "0.2.0", "score_scale": score_scale,
                "summary": {"total": len(report), "history": len(history), "watchlist": len(watchlist),
                            "needs_id": counts.get("needs_id", 0), "decisions": counts},
                "entries": [asdict(item) for item in report]}
