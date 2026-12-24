@@ -32,11 +32,12 @@ query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perCh
       entries {
         id
         status
-        score
+        score(format: POINT_100)
         progress
         progressVolumes
         repeat
         priority
+        advancedScores
         private
         notes
         hiddenFromStatusLists
@@ -70,7 +71,7 @@ query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perCh
 CSV_FIELDS = (
     "media_id", "media_name_english", "media_name_romaji", "media_name_native",
     "media_start_year", "media_format", "list_status", "list_score",
-    "list_progress", "list_progress_volumes", "list_repeat", "list_priority",
+    "list_progress", "list_progress_volumes", "list_repeat", "list_priority", "list_advanced_scores",
     "list_private", "list_notes", "list_started_at", "list_completed_at",
     "list_updated_at", "list_created_at", "list_hidden_from_status_lists",
     "list_custom_lists", "list_names", "media_status", "media_episodes",
@@ -224,6 +225,7 @@ class AniListClient:
                     "list_progress_volumes": entry.get("progressVolumes") if entry.get("progressVolumes") is not None else "",
                     "list_repeat": entry.get("repeat") if entry.get("repeat") is not None else "",
                     "list_priority": entry.get("priority") if entry.get("priority") is not None else "",
+                    "list_advanced_scores": json.dumps(entry.get("advancedScores") or [], ensure_ascii=False),
                     "list_private": entry.get("private") if entry.get("private") is not None else "",
                     "list_notes": entry.get("notes") or "",
                     "list_started_at": self._date(entry.get("startedAt")),
@@ -256,11 +258,13 @@ class AniListClient:
             "username": username,
             "exported_at": datetime.now(timezone.utc).isoformat(),
             "api_endpoint": API_URL,
+            "score_format": "POINT_100",
             "unique_entries": unique_counts,
             "truncated_types": truncated_types,
             "notes": [
                 "AniList MediaListCollection currently returns up to 11,000 most recently updated unique entries per media type.",
                 "Requests use 500-entry chunks and continue until hasNextChunk is false or the documented 11,000-entry ceiling is reached.",
+                "Personal list scores are explicitly requested in POINT_100 format so their scale is consistent across accounts.",
                 "All returned status and custom-list groups across every fetched chunk were traversed and duplicate list-entry appearances were collapsed.",
                 "This snapshot contains the complete GraphQL responses returned by AniList for both media types.",
             ],
