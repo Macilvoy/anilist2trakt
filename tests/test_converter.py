@@ -34,7 +34,7 @@ class ConverterTests(unittest.TestCase):
                  "list_status": "PLANNING"},
             ])
             out = root / "out"
-            summary = convert(anime, None, out, None)
+            summary = convert(anime, out, None)
             self.assertEqual(summary["summary"]["history"], 0)
             self.assertEqual(summary["summary"]["watchlist"], 0)
             self.assertEqual(summary["summary"]["needs_id"], 2)
@@ -56,7 +56,7 @@ class ConverterTests(unittest.TestCase):
                 {"anilist_id": "2", "tmdb_id": "12345"},
             ])
             out = root / "out"
-            summary = convert(anime, None, out, 100, mapping)
+            summary = convert(anime, out, 100, mapping)
             history = self.read_csv(out / "trakt_history.csv")
             watchlist = self.read_csv(out / "trakt_watchlist.csv")
             self.assertEqual(summary["summary"]["history"], 1)
@@ -76,7 +76,7 @@ class ConverterTests(unittest.TestCase):
                 {"media_id": "3", "media_name": "A Manga", "list_status": "COMPLETED"},
             ])
             out = root / "out"
-            convert(anime, manga, out, None)
+            convert(anime, out, None)
             report = json.loads((out / "conversion_report.json").read_text(encoding="utf-8"))
             self.assertEqual(report["summary"]["decisions"]["manual_review"], 3)
             self.assertEqual(report["summary"]["history"], 0)
@@ -92,7 +92,7 @@ class ConverterTests(unittest.TestCase):
                 {"anilist_id": "1", "trakt_id": "11"},
             ])
             with self.assertRaisesRegex(ValueError, "duplicate AniList ID"):
-                convert(anime, None, root / "out", None, mapping)
+                convert(anime, root / "out", None, mapping)
 
 
     def test_edited_mapping_template_is_not_overwritten(self):
@@ -102,7 +102,7 @@ class ConverterTests(unittest.TestCase):
                 {"media_id": "1", "media_name": "Finished", "list_status": "COMPLETED"},
             ])
             out = root / "out"
-            convert(anime, None, out, None)
+            convert(anime, out, None)
             template = out / "id_mapping_template.csv"
             rows = self.read_csv(template)
             rows[0]["imdb_id"] = "tt7654321"
@@ -110,7 +110,7 @@ class ConverterTests(unittest.TestCase):
                 writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
                 writer.writeheader()
                 writer.writerows(rows)
-            result = convert(anime, None, out, None, template)
+            result = convert(anime, out, None, template)
             self.assertEqual(result["summary"]["history"], 1)
             self.assertEqual(self.read_csv(template)[0]["imdb_id"], "tt7654321")
 
@@ -131,7 +131,7 @@ class ConverterTests(unittest.TestCase):
                  "list_status": "COMPLETED"},
             ])
             out = root / "out"
-            result = convert(anime, None, out, None, matcher=FakeMatcher())
+            result = convert(anime, out, None, matcher=FakeMatcher())
             history = self.read_csv(out / "trakt_history.csv")
             template = self.read_csv(out / "id_mapping_template.csv")
             report = json.loads((out / "conversion_report.json").read_text(encoding="utf-8"))
@@ -180,7 +180,7 @@ class ConverterTests(unittest.TestCase):
             ])
             out = root / "out"
             fake = FakeMatcher()
-            convert(anime, None, out, None, matcher=fake)
+            convert(anime, out, None, matcher=fake)
             history = self.read_csv(out / "trakt_history.csv")
             self.assertEqual(fake.media_type, "movie")
             self.assertEqual(history[0]["type"], "movie")
@@ -205,7 +205,7 @@ class ConverterTests(unittest.TestCase):
                 {"media_id": "8", "media_name": "Ambiguous", "list_status": "COMPLETED"},
             ])
             out = root / "out"
-            result = convert(anime, None, out, None, matcher=FakeMatcher())
+            result = convert(anime, out, None, matcher=FakeMatcher())
             review = self.read_csv(out / "trakt_match_review.csv")
             self.assertEqual(result["summary"]["ambiguous_matches"], 1)
             self.assertEqual(len(review), 2)
@@ -230,7 +230,7 @@ class ConverterTests(unittest.TestCase):
             self.assertTrue(anime.is_file())
             self.assertFalse((root / "outside.txt").exists())
             out = root / "out"
-            result = convert(anime, None, out, None)
+            result = convert(anime, out, None)
             self.assertEqual(result["summary"]["total"], 1, result)
             self.assertEqual(result["summary"]["needs_id"], 1, result["entries"])
 
