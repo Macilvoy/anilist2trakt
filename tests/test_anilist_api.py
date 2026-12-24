@@ -180,6 +180,25 @@ class AniListExporterTests(unittest.TestCase):
             self.assertEqual(report["anilist_export"]["username"], "sample_user")
             self.assertEqual(report["score_scale"], 100)
 
+    def test_request_timeout_and_retry_configuration_from_environment(self):
+        with patch.dict("os.environ", {"ANILIST_REQUEST_TIMEOUT_SECONDS": "12.5", "ANILIST_MAX_RETRIES": "2"}):
+            client = AniListClient()
+        self.assertEqual(client.timeout, 12.5)
+        self.assertEqual(client.max_retries, 2)
+
+    def test_invalid_retry_configuration_is_rejected(self):
+        with patch.dict("os.environ", {"ANILIST_MAX_RETRIES": "11"}):
+            with self.assertRaisesRegex(AniListExportError, "between 0 and 10"):
+                AniListClient()
+
+    def test_connection_retry_reports_wait_and_then_succeeds(self):
+        payload = {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": []}}}
+        messages = []
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("anilist_api.urlopen", side_effect=[TimeoutError("timed out"), Response(payload)]), patch("anilist_api.time.sleep"):
+                AniListClient(max_retries=1).export("retry_user", Path(temp), messages.append)
+        self.assertTrue(any("timed out" in message and "retry 1/1 in 1s" in message for message in messages))
+        self.assertTrue(any("Received AniList anime chunk 1" in message for message in messages))
     def test_empty_username_is_rejected_before_network_access(self):
         with tempfile.TemporaryDirectory() as temp:
             with patch("anilist_api.urlopen") as mocked:
