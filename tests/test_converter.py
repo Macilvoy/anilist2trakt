@@ -115,7 +115,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_automatic_matcher_uses_confident_external_catalog_id(self):
         class FakeMatcher:
-            def match_show(self, title, year=""):
+            def match(self, title, year="", media_type="show"):
                 return {
                     "status": "matched",
                     "match": {"trakt_id": "9876", "imdb_id": "tt1234567", "tmdb_id": "123", "tvdb_id": "456"},
@@ -156,6 +156,30 @@ class ConverterTests(unittest.TestCase):
 
     def test_unicode_titles_are_comparable(self):
         self.assertEqual(_similarity("進撃の巨人", "進撃の巨人"), 1.0)
+
+
+    def test_anilist_movie_format_exports_as_trakt_movie(self):
+        class FakeMatcher:
+            def match(self, title, year="", media_type="show"):
+                self.media_type = media_type
+                return {
+                    "status": "matched",
+                    "match": {"trakt_id": "444", "imdb_id": "", "tmdb_id": "555", "tvdb_id": ""},
+                    "candidates": [{"title": title, "year": year, "confidence": 1.0}],
+                }
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "7", "media_name": "Anime Film", "media_format": "MOVIE",
+                 "media_start_year": "2022", "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            fake = FakeMatcher()
+            convert(anime, None, out, None, matcher=fake)
+            history = self.read_csv(out / "trakt_history.csv")
+            self.assertEqual(fake.media_type, "movie")
+            self.assertEqual(history[0]["type"], "movie")
 
 
 if __name__ == "__main__":
