@@ -50,7 +50,7 @@ query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perCh
         createdAt
         media {
           id
-          title { romaji english native }
+          title { romaji english native }\n          synonyms
           format
           status
           episodes
@@ -71,7 +71,7 @@ query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perCh
 """
 
 CSV_FIELDS = (
-    "list_entry_id", "media_id", "media_name_english", "media_name_romaji", "media_name_native",
+    "list_entry_id", "media_id", "media_name_english", "media_name_romaji", "media_name_native", "media_synonyms",
     "media_start_year", "media_start_date", "media_end_date", "media_format", "list_status", "list_score",
     "list_progress", "list_progress_volumes", "list_repeat", "list_priority", "list_advanced_scores",
     "list_private", "list_notes", "list_started_at", "list_completed_at",
@@ -248,7 +248,7 @@ class AniListClient:
                     "media_id": media.get("id", ""),
                     "media_name_english": title.get("english") or "",
                     "media_name_romaji": title.get("romaji") or "",
-                    "media_name_native": title.get("native") or "",
+                    "media_name_native": title.get("native") or "",\n                    "media_synonyms": json.dumps(media.get("synonyms") or [], ensure_ascii=False),
                     "media_start_year": start_date.get("year") or media.get("seasonYear") or "",
                     "media_start_date": self._date(media.get("startDate")),
                     "media_end_date": self._date(media.get("endDate")),
