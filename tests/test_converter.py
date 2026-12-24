@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from anilist2trakt import convert
+from matching import TraktCatalogMatcher
 
 
 class ConverterTests(unittest.TestCase):
@@ -110,6 +111,47 @@ class ConverterTests(unittest.TestCase):
             result = convert(anime, None, out, None, template)
             self.assertEqual(result["summary"]["history"], 1)
             self.assertEqual(self.read_csv(template)[0]["imdb_id"], "tt7654321")
+
+
+    def test_automatic_matcher_uses_confident_external_catalog_id(self):
+        class FakeMatcher:
+            def match_show(self, title, year=""):
+                return {
+                    "status": "matched",
+                    "match": {"trakt_id": "9876", "imdb_id": "tt1234567", "tmdb_id": "123", "tvdb_id": "456"},
+                    "candidates": [{"title": title, "year": year, "confidence": 1.0}],
+                }
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "99", "media_name": "Example Show", "media_start_year": "2020",
+                 "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            result = convert(anime, None, out, None, matcher=FakeMatcher())
+            history = self.read_csv(out / "trakt_history.csv")
+            template = self.read_csv(out / "id_mapping_template.csv")
+            report = json.loads((out / "conversion_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["summary"]["history"], 1)
+            self.assertEqual(history[0]["trakt_id"], "9876")
+            self.assertEqual(template[0]["trakt_id"], "9876")
+            self.assertEqual(report["entries"][0]["match_status"], "matched")
+            self.assertEqual(report["entries"][0]["match_candidates"][0]["confidence"], 1.0)
+
+    def test_matcher_refuses_ambiguous_results(self):
+        matcher = TraktCatalogMatcher.__new__(TraktCatalogMatcher)
+        matcher.threshold = 0.94
+        matcher.margin = 0.10
+        matcher._search = lambda title: [
+            {"type": "show", "show": {"title": "Fullmetal Alchemist", "year": 2003,
+             "ids": {"trakt": 1, "imdb": "tt0421357"}}},
+            {"type": "show", "show": {"title": "Fullmetal Alchemist: Brotherhood", "year": 2009,
+             "ids": {"trakt": 2, "imdb": "tt1355642"}}},
+        ]
+        result = matcher.match_show("Fullmetal Alchemist")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual(len(result["candidates"]), 2)
 
 
 if __name__ == "__main__":
