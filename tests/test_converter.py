@@ -10,8 +10,9 @@ from anilist2trakt import convert
 class ConverterTests(unittest.TestCase):
     def write_csv(self, folder: Path, name: str, rows: list[dict]) -> Path:
         path = folder / name
+        fieldnames = list(dict.fromkeys(key for row in rows for key in row))
         with path.open("w", encoding="utf-8", newline="") as handle:
-            writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+            writer = csv.DictWriter(handle, fieldnames=fieldnames)
             writer.writeheader()
             writer.writerows(rows)
         return path
