@@ -303,3 +303,73 @@ class ConverterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_review_csv_uses_actual_candidate_title_and_year_keys(self):
+        class FakeMatcher:
+            def match(self, title, year="", media_type="show"):
+                return {"status": "ambiguous", "candidates": [
+                    {"title": "Candidate Show", "year": "2019", "trakt_id": "55",
+                     "confidence": 0.97, "trakt_url": "https://trakt.tv/shows/candidate-show"}
+                ]}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "Source Show", "media_start_year": "2020",
+                 "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            convert(anime, out, None, matcher=FakeMatcher())
+            row = self.read_csv(out / "trakt_match_review.csv")[0]
+            self.assertEqual(row["candidate_title"], "Candidate Show")
+            self.assertEqual(row["candidate_year"], "2019")
+            self.assertEqual(row["trakt_id"], "55")
+
+    def test_duplicate_trakt_rows_are_suppressed_and_reported(self):
+        class FakeMatcher:
+            def match(self, title, year="", media_type="show"):
+                return {"status": "matched", "match": {"trakt_id": "77"},
+                        "candidates": [{"title": "Same Trakt Show", "year": "2020", "trakt_id": "77",
+                                        "confidence": 1.0}]}
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "Original", "list_status": "COMPLETED"},
+                {"media_id": "2", "media_name": "Season entry", "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            result = convert(anime, out, None, matcher=FakeMatcher())
+            history = self.read_csv(out / "trakt_history.csv")
+            self.assertEqual(len(history), 1)
+            self.assertEqual(result["summary"]["decisions"]["duplicate_merged"], 1)
+
+    def test_anilist_completion_date_is_opt_in_and_iso_formatted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "Finished", "list_status": "COMPLETED",
+                 "list_completed_at": "2024-05-06"},
+            ])
+            mapping = self.write_csv(root, "mapping.csv", [{"anilist_id": "1", "trakt_id": "10"}])
+            default_out = root / "default"
+            convert(anime, default_out, None, mapping)
+            self.assertEqual(self.read_csv(default_out / "trakt_history.csv")[0]["watched_at"], "")
+            opted_out_report = json.loads((default_out / "conversion_report.json").read_text())
+            self.assertTrue(any("not imported as watched_at" in warning
+                                for warning in opted_out_report["entries"][0]["warnings"]))
+            opted_in_out = root / "opted-in"
+            convert(anime, opted_in_out, None, mapping, use_anilist_completion_date=True)
+            self.assertEqual(self.read_csv(opted_in_out / "trakt_history.csv")[0]["watched_at"],
+                             "2024-05-06T00:00:00Z")
+
+    def test_movie_candidates_are_read_from_movie_payload(self):
+        matcher = TraktCatalogMatcher.__new__(TraktCatalogMatcher)
+        matcher.threshold = 0.94
+        matcher.margin = 0.10
+        matcher._search = lambda title, media_type="movie": [
+            {"type": "movie", "movie": {"title": "Example Film", "year": 2020,
+             "ids": {"trakt": 12}}}
+        ]
+        result = matcher.match("Example Film", "2020", "movie")
+        self.assertEqual(result["status"], "matched")
+        self.assertEqual(result["match"]["trakt_id"], "12")
