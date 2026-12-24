@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from anilist2trakt import convert
-from matching import TraktCatalogMatcher
+from matching import TraktCatalogMatcher, _similarity
 
 
 class ConverterTests(unittest.TestCase):
@@ -152,6 +152,10 @@ class ConverterTests(unittest.TestCase):
         result = matcher.match_show("Fullmetal Alchemist")
         self.assertEqual(result["status"], "ambiguous")
         self.assertEqual(len(result["candidates"]), 2)
+
+
+    def test_unicode_titles_are_comparable(self):
+        self.assertEqual(_similarity("進撃の巨人", "進撃の巨人"), 1.0)
 
 
 if __name__ == "__main__":
