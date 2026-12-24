@@ -182,5 +182,32 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(history[0]["type"], "movie")
 
 
+    def test_ambiguous_matches_are_written_to_review_csv(self):
+        class FakeMatcher:
+            def match(self, title, year="", media_type="show"):
+                return {
+                    "status": "ambiguous",
+                    "candidates": [
+                        {"title": "Candidate A", "year": "2001", "trakt_id": "1", "confidence": 0.96,
+                         "trakt_url": "https://trakt.tv/shows/candidate-a"},
+                        {"title": "Candidate B", "year": "2002", "trakt_id": "2", "confidence": 0.95,
+                         "trakt_url": "https://trakt.tv/shows/candidate-b"},
+                    ],
+                }
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "8", "media_name": "Ambiguous", "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            result = convert(anime, None, out, None, matcher=FakeMatcher())
+            review = self.read_csv(out / "trakt_match_review.csv")
+            self.assertEqual(result["summary"]["ambiguous_matches"], 1)
+            self.assertEqual(len(review), 2)
+            self.assertEqual(review[0]["trakt_id"], "1")
+            self.assertEqual(result["summary"]["history"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
