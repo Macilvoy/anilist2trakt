@@ -114,7 +114,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_automatic_matcher_uses_confident_external_catalog_id(self):
         class FakeMatcher:
-            def match(self, title, year="", media_type="show"):
+            def match(self, title, year="", media_type="show", aliases=None):
                 return {
                     "status": "matched",
                     "match": {"trakt_id": "9876", "imdb_id": "tt1234567", "tmdb_id": "123", "tvdb_id": "456"},
@@ -161,7 +161,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_anilist_movie_format_exports_as_trakt_movie(self):
         class FakeMatcher:
-            def match(self, title, year="", media_type="show"):
+            def match(self, title, year="", media_type="show", aliases=None):
                 self.media_type = media_type
                 return {
                     "status": "matched",
@@ -185,7 +185,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_ambiguous_matches_are_written_to_review_csv(self):
         class FakeMatcher:
-            def match(self, title, year="", media_type="show"):
+            def match(self, title, year="", media_type="show", aliases=None):
                 return {
                     "status": "ambiguous",
                     "candidates": [
@@ -272,7 +272,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_progress_callback_reports_matching_and_conversion_stages(self):
         class FakeMatcher:
-            def match(self, title, year="", media_type="show"):
+            def match(self, title, year="", media_type="show", aliases=None):
                 return {
                     "status": "not_found",
                     "candidates": [],
@@ -303,7 +303,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_review_csv_uses_actual_candidate_title_and_year_keys(self):
         class FakeMatcher:
-            def match(self, title, year="", media_type="show"):
+            def match(self, title, year="", media_type="show", aliases=None):
                 return {"status": "ambiguous", "candidates": [
                     {"title": "Candidate Show", "year": "2019", "trakt_id": "55",
                      "confidence": 0.97, "trakt_url": "https://trakt.tv/shows/candidate-show"}
@@ -323,7 +323,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_duplicate_trakt_rows_are_suppressed_and_reported(self):
         class FakeMatcher:
-            def match(self, title, year="", media_type="show"):
+            def match(self, title, year="", media_type="show", aliases=None):
                 return {"status": "matched", "match": {"trakt_id": "77"},
                         "candidates": [{"title": "Same Trakt Show", "year": "2020", "trakt_id": "77",
                                         "confidence": 1.0}]}
@@ -369,6 +369,56 @@ class ConverterTests(unittest.TestCase):
         result = matcher.match("Example Film", "2020", "movie")
         self.assertEqual(result["status"], "matched")
         self.assertEqual(result["match"]["trakt_id"], "12")
+
+
+    def test_matcher_queries_anilist_alias_when_primary_title_is_ambiguous(self):
+        matcher = TraktCatalogMatcher(client_id="test-client", pause_seconds=0)
+        calls = []
+        def fake_search(title, media_type="show"):
+            calls.append(title)
+            if title == "English Name":
+                return [{"type": "show", "show": {"title": "Wrong Candidate", "year": 2020,
+                        "ids": {"trakt": 1}}}]
+            return [{"type": "show", "show": {"title": "Japanese Official Name", "year": 2020,
+                    "ids": {"trakt": 2}}}]
+        matcher._search = fake_search
+        result = matcher.match("English Name", "2020", "show", aliases=["Japanese Official Name"])
+        self.assertEqual(calls, ["English Name", "Japanese Official Name"])
+        self.assertEqual(result["status"], "matched")
+        self.assertEqual(result["match"]["trakt_id"], "2")
+
+    def test_search_cache_persists_and_is_reused(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cache_path = Path(temp) / "trakt_search_cache.json"
+            first = TraktCatalogMatcher(client_id="test-client", pause_seconds=0, cache_path=cache_path)
+            expected = [{"type": "show", "show": {"title": "Cached", "ids": {"trakt": 5}}}]
+            calls = []
+            first._request_search = lambda title, media_type, exact: calls.append(title) or expected
+            self.assertEqual(first._search("Cached"), expected)
+            self.assertTrue(cache_path.is_file())
+            second = TraktCatalogMatcher(client_id="test-client", pause_seconds=0, cache_path=cache_path)
+            second._request_search = lambda *args: self.fail("persistent cache should prevent another HTTP request")
+            self.assertEqual(second._search("Cached"), expected)
+
+    def test_existing_mapping_template_is_reused_without_explicit_mapping(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "Mapped", "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            out.mkdir()
+            template = out / "id_mapping_template.csv"
+            with template.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["anilist_id", "trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "title", "year"])
+                writer.writerow(["1", "12345", "", "", "", "Mapped", "2020"])
+            class NeverMatcher:
+                def match(self, *args, **kwargs):
+                    self.fail("saved mapping should skip Trakt matching")
+            result = convert(anime, out, None, matcher=NeverMatcher())
+            self.assertEqual(result["summary"]["history"], 1)
+            self.assertEqual(self.read_csv(out / "trakt_history.csv")[0]["trakt_id"], "12345")
 
 
 if __name__ == "__main__":
