@@ -233,5 +233,18 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(result["summary"]["needs_id"], 1)
 
 
+    def test_matcher_does_not_auto_accept_same_title_with_wrong_year(self):
+        matcher = TraktCatalogMatcher.__new__(TraktCatalogMatcher)
+        matcher.threshold = 0.94
+        matcher.margin = 0.10
+        matcher._search = lambda title, media_type="show": [
+            {"type": "show", "show": {"title": "Fruits Basket", "year": 2001,
+             "ids": {"trakt": 11, "imdb": "tt0306997"}}},
+        ]
+        result = matcher.match_show("Fruits Basket", "2019")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertLess(result["candidates"][0]["confidence"], 0.94)
+
+
 if __name__ == "__main__":
     unittest.main()
