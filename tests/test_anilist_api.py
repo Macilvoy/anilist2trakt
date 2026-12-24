@@ -86,6 +86,7 @@ class AniListExporterTests(unittest.TestCase):
             self.assertEqual(result["manga_entries"], 1)
             self.assertEqual(mocked.call_count, 2)
             self.assertIn("MediaListCollection", mocked.call_args_list[0].args[0].data.decode())
+            self.assertIn("score(format: POINT_100)", mocked.call_args_list[0].args[0].data.decode())
             anime_rows = list(csv.DictReader((out / "anilist_anime.csv").open(encoding="utf-8-sig")))
             self.assertEqual(len(anime_rows), 2)
             self.assertEqual(anime_rows[0]["media_id"], "123")
@@ -154,7 +155,7 @@ class AniListExporterTests(unittest.TestCase):
         class FakeAniListClient:
             def __init__(self, access_token=None):
                 self.access_token = access_token
-            def export(self, username, output_dir):
+            def export(self, username, output_dir, progress_callback=None):
                 output_dir.mkdir(parents=True, exist_ok=True)
                 anime = output_dir / "anilist_anime.csv"
                 manga = output_dir / "anilist_manga.csv"
