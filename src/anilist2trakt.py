@@ -13,6 +13,7 @@ import sys
 import tempfile
 import zipfile
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
@@ -30,6 +31,7 @@ ALIASES = {
     "score": ("list_score", "score"),
     "progress": ("list_progress", "progress"),
     "repeat": ("list_repeat", "repeat", "repeat_count"),
+    "completed_at": ("list_completed_at", "completed_at"),
 }
 
 
@@ -80,6 +82,61 @@ def _year(raw: str) -> str:
     return match.group(0) if match else ""
 
 
+def _anilist_date(raw: str) -> str:
+    """Convert AniList date/epoch metadata to UTC ISO-8601 without guessing."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+            parsed = datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
+        elif raw.isdigit():
+            parsed = datetime.fromtimestamp(int(raw), tz=timezone.utc)
+        else:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            parsed = parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return ""
+    return parsed.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _row_identity(row: Mapping[str, str]) -> tuple[str, str] | None:
+    identifier = next((row.get(key, "") for key in ID_FIELDS if row.get(key, "")), "")
+    return (row.get("type", ""), identifier) if identifier else None
+
+
+def _deduplicate_rows(rows: list[dict[str, str]], report: list[EntryResult],
+                      decision: str) -> list[dict[str, str]]:
+    """Collapse repeated Trakt catalog items while retaining every AniList source row."""
+    entries = [item for item in report if item.decision == decision]
+    kept: dict[tuple[str, str], tuple[dict[str, str], EntryResult]] = {}
+    output: list[dict[str, str]] = []
+    for row, item in zip(rows, entries):
+        identity = _row_identity(row)
+        if identity is None or identity not in kept:
+            if identity is not None:
+                kept[identity] = (row, item)
+            output.append(row)
+            continue
+        original, original_item = kept[identity]
+        if original.get("rating", "") != row.get("rating", ""):
+            original["rating"] = ""
+            original_item.warnings.append(
+                "Multiple AniList entries mapped to this Trakt item with different ratings; the import rating was omitted."
+            )
+        if original.get("watched_at", "") != row.get("watched_at", ""):
+            original["watched_at"] = ""
+            original_item.warnings.append(
+                "Multiple AniList entries mapped to this Trakt item with different completion dates; watched_at was omitted."
+            )
+        item.decision = "duplicate_merged"
+        item.reason = "This AniList entry maps to a Trakt item already emitted; duplicate import row suppressed."
+        item.warnings.append("Source entry retained in conversion_report.json; one Trakt catalog item is emitted only once.")
+    return output
+
+
 def _rating(raw: str, scale: int | None) -> str:
     if not raw or scale is None:
         return ""
@@ -120,6 +177,7 @@ def _convert_rows(
     rows: Iterable[Mapping[str, str]], source: Path, mapping: Mapping[str, dict[str, str]],
     score_scale: int | None, history: list[dict[str, str]], watchlist: list[dict[str, str]],
     matches: Mapping[str, dict] | None = None,
+    use_anilist_completion_date: bool = False,
 ) -> list[EntryResult]:
     report = []
     for number, row in enumerate(rows, 2):
@@ -147,15 +205,21 @@ def _convert_rows(
             else:
                 output = _preferred_ids(ids)
                 media_type = "movie" if _value(row, "format").upper() == "MOVIE" else "show"
-                output.update({"type": media_type, "watched_at": "", "watchlisted_at": "",
+                output.update({"type": media_type,
+                               "watched_at": _anilist_date(_value(row, "completed_at")) if use_anilist_completion_date else "",
+                               "watchlisted_at": "",
                                "rating": _rating(_value(row, "score"), score_scale), "rated_at": ""})
                 if status == "COMPLETED":
                     history.append(output)
                     item.decision, item.reason = "history", "completed entry mapped using supplied external catalog ID"
                     item.warnings.append("A completed anime movie/show is marked watched at title level; AniList episode progress is not mapped.")
+                    if _value(row, "completed_at") and not use_anilist_completion_date:
+                        item.warnings.append("AniList completion date was not imported as watched_at because it records list completion, not a verified watch timestamp. Use --use-anilist-completion-date to opt in.")
                 else:
                     output["rating"] = ""
                     watchlist.append(output)
+                    if row.get("list_created_at") or row.get("created_at"):
+                        item.warnings.append("AniList list-entry creation date was not imported as watchlisted_at because it does not prove when the item entered the watchlist.")
                     item.decision, item.reason = "watchlist", "planning entry mapped using supplied external catalog ID"
         if _value(row, "score") and score_scale is None:
             item.warnings.append("Score retained in report; supply --score-scale 5, 10, or 100 to include it in history CSV.")
@@ -170,7 +234,7 @@ def _convert_rows(
 def convert(anime: Path | None, output_dir: Path,
             score_scale: int | None, mapping_path: Path | None = None,
             matcher: TraktCatalogMatcher | None = None,
-            progress_callback=None) -> dict:
+            progress_callback=None, use_anilist_completion_date: bool = False) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     mapping = _load_mapping(mapping_path)
     matches: dict[str, dict] = {}
@@ -219,7 +283,21 @@ def convert(anime: Path | None, output_dir: Path,
     if anime is not None:
         if not anime.is_file():
             raise FileNotFoundError(anime)
-        report.extend(_convert_rows(_read_csv(anime), anime, mapping, score_scale, history, watchlist, matches))
+        report.extend(_convert_rows(_read_csv(anime), anime, mapping, score_scale, history, watchlist, matches,
+                                    use_anilist_completion_date))
+        history = _deduplicate_rows(history, report, "history")
+        watchlist = _deduplicate_rows(watchlist, report, "watchlist")
+        history_identities = {_row_identity(row) for row in history}
+        watchlist_entries = [item for item in report if item.decision == "watchlist"]
+        unique_watchlist = []
+        for row, item in zip(watchlist, watchlist_entries):
+            if _row_identity(row) in history_identities:
+                item.decision = "duplicate_merged"
+                item.reason = "The same Trakt item is already present in watched history; history takes precedence over watchlist."
+                item.warnings.append("Duplicate watchlist row suppressed to avoid conflicting Trakt import state.")
+            else:
+                unique_watchlist.append(row)
+        watchlist = unique_watchlist
 
     if progress_callback:
         progress_callback("Output stage: writing mapping template, match review, history, watchlist, and JSON report.")
@@ -270,7 +348,9 @@ def convert(anime: Path | None, output_dir: Path,
                     "source_title": item.title,
                     "source_year": _year(item.source_data.get("media_start_year", item.source_data.get("start_year", ""))),
                     "match_status": item.match_status,
-                    **{key: candidate.get(key, "") for key in review_fields[4:]},
+                    "candidate_title": candidate.get("title", candidate.get("candidate_title", "")),
+                    "candidate_year": candidate.get("year", candidate.get("candidate_year", "")),
+                    **{key: candidate.get(key, "") for key in ("trakt_id", "imdb_id", "tmdb_id", "tvdb_id", "confidence", "trakt_url")},
                 })
 
     for filename, rows in (("trakt_history.csv", history), ("trakt_watchlist.csv", watchlist)):
@@ -337,6 +417,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--trakt-client-id", help="Trakt API application client ID (or set TRAKT_CLIENT_ID).")
     parser.add_argument("--output-dir", type=Path, default=Path("out"))
     parser.add_argument("--score-scale", type=int, choices=(5, 10, 100), help="Explicit AniList score scale.")
+    parser.add_argument("--use-anilist-completion-date", action="store_true",
+                        help="Use AniList list_completed_at as watched_at (opt-in; this is a completion date, not a verified watch timestamp).")
     return parser
 
 
@@ -363,7 +445,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
             anime_path = Path(exported["anime_csv"])
             progress("AniList export stage complete; starting local conversion.")
-            result = convert(anime_path, args.output_dir, 100, args.mapping, matcher, progress)
+            result = convert(anime_path, args.output_dir, 100, args.mapping, matcher, progress,
+                             args.use_anilist_completion_date)
             result["anilist_export"] = exported
             (args.output_dir / "conversion_report.json").write_text(
                 json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -379,9 +462,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.export_zip:
             with tempfile.TemporaryDirectory(prefix="anilist2trakt-") as temp:
                 anime_path = _extract_export_zip(args.export_zip, Path(temp))
-                result = convert(anime_path, args.output_dir, args.score_scale, args.mapping, matcher, progress)
+                result = convert(anime_path, args.output_dir, args.score_scale, args.mapping, matcher, progress,
+                                 args.use_anilist_completion_date)
         else:
-            result = convert(args.anime, args.output_dir, args.score_scale, args.mapping, matcher, progress)
+            result = convert(args.anime, args.output_dir, args.score_scale, args.mapping, matcher, progress,
+                             args.use_anilist_completion_date)
     except (OSError, ValueError, TraktMatchError, AniListExportError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
