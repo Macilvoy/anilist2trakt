@@ -297,7 +297,6 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--anilist-token", "--anilist-access-token", dest="anilist_token", help="AniList OAuth access token for private lists; prefer ANILIST_ACCESS_TOKEN environment variable.")
     parser.add_argument("--export-zip", type=Path, help="AniList export ZIP containing animeList.csv.")
     parser.add_argument("--anime", type=Path, help="AniList anime CSV export.")
-    parser.add_argument("--manga", type=Path, help="AniList manga CSV export (reported, not imported).")
     parser.add_argument("--mapping", type=Path, help="CSV mapping anilist_id to trakt_id, imdb_id, tmdb_id, or tvdb_id.")
     parser.add_argument("--match", action="store_true", help="Search Trakt automatically; requires TRAKT_CLIENT_ID or --trakt-client-id.")
     parser.add_argument("--trakt-client-id", help="Trakt API application client ID (or set TRAKT_CLIENT_ID).")
