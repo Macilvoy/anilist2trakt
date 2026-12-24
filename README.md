@@ -1,66 +1,91 @@
 # AniList → Trakt
 
-Convert an AniList data export into files accepted by Trakt's data importer.
+Convert an AniList data export into CSV files for Trakt's data importer.
 
-This project is deliberately an **offline converter**: it reads files you export from AniList and writes import files locally. It does not ask for either account password, call either service, or upload your data.
+This is an **offline converter**. It reads files exported from AniList and writes files locally. It does not request account credentials, contact either service, or upload your data.
 
-## Current scope
+## What it does
 
-- Read AniList anime and manga CSV exports (including common header variants).
-- Convert anime entries to Trakt's CSV import format, using titles and years for Trakt's catalog matching.
-- Map AniList `COMPLETED` entries to watched history and `PLANNING` entries to the Trakt watchlist.
-- Preserve source status, progress, repeat count, notes, dates, score, and source IDs in a sidecar review report so unsupported information is not silently lost.
-- Optionally convert AniList scores to Trakt's 1–10 scale when the source score scale is explicitly supplied.
-- Report entries that cannot be represented safely (including manga) instead of inventing Trakt matches.
+- Reads AniList anime and manga CSV exports (common header variants supported).
+- Maps `COMPLETED` anime entries to Trakt watched history and `PLANNING` entries to the Trakt watchlist.
+- Preserves original AniList rows and conversion decisions in `conversion_report.json`.
+- Creates an ID-mapping template because AniList media IDs are not valid Trakt catalog IDs.
+- Emits import rows only when a real Trakt, IMDb, TMDB, or TVDB ID has been supplied.
+- Optionally converts scores to Trakt's 1–10 scale when you explicitly provide the AniList score scale.
+
+## Why an ID mapping file is required
+
+Trakt's CSV importer expects a catalog identifier column such as `trakt_id`, `imdb_id`, `tmdb_id`, or `tvdb_id`. AniList's `media_id` belongs to a different catalog and cannot be used as one. Title-only rows are not valid import rows, so this converter refuses to invent IDs or create misleading files. See [Trakt's importer format discussion and field requirements](https://forums.trakt.tv/t/csv-import-doesnt-find-accurate-tv-series/57941/5) and [Trakt's importer announcement](https://forums.trakt.tv/t/import-from-imdb-letterboxd-tv-time-csv-or-json-files/32483).
 
 ## Requirements
 
 - Python 3.11+
-- No third-party dependencies
+- No runtime third-party dependencies
+
+## Install
+
+From the repository root:
+
+```powershell
+python -m pip install .
+```
 
 ## Usage
 
-Export your data from AniList, then extract the downloaded archive. Pass the anime CSV to the converter:
+First convert your AniList export:
 
 ```powershell
 python -m anilist2trakt --anime path\to\anime.csv --output-dir out
 ```
 
-If your export also contains a manga CSV, include it so manga entries appear in the report:
+If you have a manga export, include it for reporting (manga is not exported to Trakt):
 
 ```powershell
 python -m anilist2trakt --anime anime.csv --manga manga.csv --output-dir out
 ```
 
-AniList scores are not converted unless you explicitly state the source scale. Supported scales are 5, 10, and 100:
+The first run creates:
+
+- `id_mapping_template.csv` — AniList IDs and titles with blank external-ID columns.
+- `conversion_report.json` — every source row, preserved source fields, decisions, and warnings.
+- `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
+
+Fill at least one external ID column in `id_mapping_template.csv` for each anime you want to import. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. Keep the `anilist_id` column unchanged. Then rerun:
 
 ```powershell
-python -m anilist2trakt --anime anime.csv --output-dir out --score-scale 100
+python -m anilist2trakt --anime anime.csv --mapping out\id_mapping_template.csv --output-dir out
 ```
 
-The output directory contains:
+You can use your own mapping CSV with the same columns. Each AniList ID must appear only once.
 
-- `trakt_history.csv` — completed anime, as watched shows.
-- `trakt_watchlist.csv` — planned anime.
-- `conversion_report.json` — per-entry decisions, source metadata, warnings, and entries needing manual attention.
+### Score conversion
 
-Review the files before importing them at [Trakt's data importer](https://trakt.tv/import). The converter never contacts Trakt and never imports anything automatically.
+Scores are omitted unless you explicitly identify their source scale. Supported scales are 5, 10, and 100:
 
-## Important mapping limitations
+```powershell
+python -m anilist2trakt --anime anime.csv --mapping out\id_mapping_template.csv --score-scale 100 --output-dir out
+```
 
-Trakt tracks movies and television shows; it is not an anime/manga list manager. Therefore:
+Only mapped completed entries receive a rating in the history CSV. A rating is converted to Trakt's integer 1–10 scale. The converter does not fabricate a `rated_at` date.
 
-- Manga entries are reported as unsupported; they are not emitted as movies or shows.
-- AniList's `CURRENT`, `PAUSED`, `DROPPED`, and `REPEATING` statuses do not have exact equivalents in Trakt's importer. They are retained in the report, not silently misrepresented.
-- A completed show is emitted as a show-level watched item. Trakt may interpret this as watching the entire show; AniList episode progress cannot be mapped precisely without reliable episode-level identifiers and matching.
-- A planned item becomes a watchlist entry. Trakt's importer may match by title/year; inspect ambiguous or unmatched titles.
-- AniList media IDs are not Trakt IDs and are never placed in a Trakt ID column.
-- AniList dates describe list activity, not necessarily individual episode watch dates. The converter does not invent watch timestamps.
-- Ratings are omitted by default. Supply `--score-scale` only when you know the exported score values' scale. The original score remains in the report.
+## Output semantics and limitations
 
-## Development
+- `trakt_history.csv`: completed anime entries with supplied external IDs. They are emitted as `type=show`; Trakt may mark every episode of the show watched. AniList progress is not episode-level watch history and is not translated into episode rows.
+- `trakt_watchlist.csv`: planning entries with supplied external IDs.
+- `conversion_report.json`: complete source data and decisions, including entries requiring IDs or manual review.
+- `id_mapping_template.csv`: a convenient starting point for matching AniList items to Trakt's catalog.
 
-Run tests:
+Other important constraints:
+
+- Manga is reported as unsupported; it is never mislabeled as a movie or show.
+- `CURRENT`, `PAUSED`, `DROPPED`, and `REPEATING` have no exact equivalent in this simple Trakt import workflow. They are retained for manual review.
+- AniList list start/completion dates are not necessarily actual watch timestamps. The converter does not turn them into watch history dates.
+- Repeat counts, notes, and episode progress remain in the report.
+- A title/year is included in the mapping template for human matching, but is not treated as an importer catalog ID.
+
+Always inspect the generated CSVs before importing them at [Trakt's importer](https://trakt.tv/import). Importing is a separate manual action; this program never modifies your Trakt account.
+
+## Tests
 
 ```powershell
 python -m unittest discover -s tests -v
