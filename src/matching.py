@@ -43,13 +43,15 @@ class TraktCatalogMatcher:
         self.pause_seconds = pause_seconds
         self.cache: dict[tuple[str, str], dict] = {}
 
-    def _search(self, title: str) -> list[dict]:
-        cache_key = (_key(title), "show")
+    def _search(self, title: str, media_type: str = "show") -> list[dict]:
+        if media_type not in {"show", "movie"}:
+            raise ValueError(f"Unsupported Trakt media type: {media_type}")
+        cache_key = (_key(title), media_type)
         if cache_key in self.cache:
             return self.cache[cache_key].get("results", [])
         params = urlencode({"query": title, "extended": "full", "limit": 10})
         request = Request(
-            f"https://api.trakt.tv/search/show?{params}",
+            f"https://api.trakt.tv/search/{media_type}?{params}",
             headers={
                 "Content-Type": "application/json",
                 "trakt-api-version": "2",
@@ -71,11 +73,11 @@ class TraktCatalogMatcher:
         time.sleep(self.pause_seconds)
         return data
 
-    def match_show(self, title: str, year: str = "") -> dict:
-        results = self._search(title)
+    def match(self, title: str, year: str = "", media_type: str = "show") -> dict:
+        results = self._search(title, media_type)
         ranked = []
         for result in results:
-            if result.get("type") != "show":
+            if result.get("type") != media_type:
                 continue
             show = result.get("show") or {}
             candidate_title = show.get("title") or ""
@@ -97,7 +99,7 @@ class TraktCatalogMatcher:
                 "similarity": round(similarity, 4),
                 "confidence": round(confidence, 4),
                 "year_match": year_match,
-                "trakt_url": f"https://trakt.tv/shows/{ids.get('slug') or ids.get('trakt')}",
+                "trakt_url": f"https://trakt.tv/{'movies' if media_type == 'movie' else 'shows'}/{ids.get('slug') or ids.get('trakt')}",
             })
         ranked.sort(key=lambda x: (x["confidence"], x["similarity"]), reverse=True)
         if not ranked:
@@ -108,3 +110,7 @@ class TraktCatalogMatcher:
         if decisive:
             return {"status": "matched", "match": best, "candidates": ranked[:5]}
         return {"status": "ambiguous", "candidates": ranked[:5]}
+
+    def match_show(self, title: str, year: str = "") -> dict:
+        """Backward-compatible show-only convenience method."""
+        return self.match(title, year, "show")
