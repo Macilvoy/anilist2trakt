@@ -32,6 +32,7 @@ ALIASES = {
     "progress": ("list_progress", "progress"),
     "repeat": ("list_repeat", "repeat", "repeat_count"),
     "completed_at": ("list_completed_at", "completed_at"),
+    "synonyms": ("media_synonyms", "synonyms", "alternate_titles"),
 }
 
 
@@ -236,7 +237,13 @@ def convert(anime: Path | None, output_dir: Path,
             matcher: TraktCatalogMatcher | None = None,
             progress_callback=None, use_anilist_completion_date: bool = False) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
-    mapping = _load_mapping(mapping_path)
+    # Reuse the prior output mapping template automatically. This lets interrupted
+    # matching runs resume without repeating searches and preserves manual corrections.
+    template_path = output_dir / "id_mapping_template.csv"
+    mapping = _load_mapping(template_path if template_path.is_file() else None)
+    if mapping_path is not None:
+        explicit_mapping = _load_mapping(mapping_path)
+        mapping.update(explicit_mapping)
     matches: dict[str, dict] = {}
     if matcher and anime is not None:
         source_rows = _read_csv(anime)
@@ -261,7 +268,20 @@ def convert(anime: Path | None, output_dir: Path,
                     f"Trakt matching [{index}/{total_to_match}]: {title} "
                     f"({media_type}, AniList ID {source_id}, status {status})."
                 )
-            match = matcher.match(title, _year(_value(source_row, "year")), media_type)
+            raw_aliases = _value(source_row, "synonyms")
+            try:
+                aliases = json.loads(raw_aliases) if raw_aliases else []
+            except json.JSONDecodeError:
+                aliases = [part.strip() for part in re.split(r"[|;]", raw_aliases) if part.strip()]
+            if not isinstance(aliases, list):
+                aliases = []
+            aliases.extend([
+                _value(source_row, "title"),
+                source_row.get("media_name_romaji", ""),
+                source_row.get("media_name_native", ""),
+            ])
+            aliases = [str(alias) for alias in aliases if alias and str(alias).strip()]
+            match = matcher.match(title, _year(_value(source_row, "year")), media_type, aliases=aliases)
             matches[source_id] = match
             if match.get("status") == "matched":
                 mapping[source_id] = {key: match["match"].get(key, "") for key in ID_FIELDS}
@@ -362,7 +382,7 @@ def convert(anime: Path | None, output_dir: Path,
     counts: dict[str, int] = {}
     for item in report:
         counts[item.decision] = counts.get(item.decision, 0) + 1
-    payload = {"tool": "anilist2trakt", "version": "0.3.0", "score_scale": score_scale,
+    payload = {"tool": "anilist2trakt", "version": "0.4.0", "score_scale": score_scale,
                "summary": {"total": len(report), "history": len(history), "watchlist": len(watchlist),
                            "needs_id": counts.get("needs_id", 0), "ambiguous_matches": counts.get("ambiguous_match", 0),
                            "not_found": counts.get("not_found", 0), "decisions": counts},
@@ -415,6 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--mapping", type=Path, help="CSV mapping anilist_id to trakt_id, imdb_id, tmdb_id, or tvdb_id.")
     parser.add_argument("--match", action="store_true", help="Search Trakt automatically; requires TRAKT_CLIENT_ID or --trakt-client-id.")
     parser.add_argument("--trakt-client-id", help="Trakt API application client ID (or set TRAKT_CLIENT_ID).")
+    parser.add_argument("--trakt-cache", type=Path, help="Persistent Trakt search cache (defaults to OUTPUT_DIR/trakt_search_cache.json).")
     parser.add_argument("--output-dir", type=Path, default=Path("out"))
     parser.add_argument("--score-scale", type=int, choices=(5, 10, 100), help="Explicit AniList score scale.")
     parser.add_argument("--use-anilist-completion-date", action="store_true",
@@ -437,7 +458,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("provide --anilist-username, --export-zip, or --anime")
     try:
         progress = lambda message: print(message, file=sys.stderr)
-        matcher = TraktCatalogMatcher(client_id=args.trakt_client_id, progress_callback=progress) if args.match else None
+        matcher = TraktCatalogMatcher(client_id=args.trakt_client_id, progress_callback=progress,
+                                      cache_path=args.trakt_cache or (args.output_dir / "trakt_search_cache.json")) if args.match else None
         if args.anilist_username:
             exported = AniListClient(access_token=args.anilist_token).export(
                 args.anilist_username, args.output_dir,
