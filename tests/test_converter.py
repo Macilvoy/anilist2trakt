@@ -2,6 +2,7 @@ import csv
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -244,6 +245,32 @@ class ConverterTests(unittest.TestCase):
         result = matcher.match_show("Fruits Basket", "2019")
         self.assertEqual(result["status"], "ambiguous")
         self.assertLess(result["candidates"][0]["confidence"], 0.94)
+
+
+    def test_catalog_search_uses_exact_first_then_broader_fallback(self):
+        class Response:
+            def __init__(self, payload):
+                self.payload = payload
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps(self.payload).encode("utf-8")
+
+        matcher = TraktCatalogMatcher(client_id="test-client", pause_seconds=0)
+        exact_result = [{"type": "show", "show": {"title": "Exact Title", "year": 2020,
+            "ids": {"trakt": 12}}}]
+        with patch("matching.urlopen", side_effect=[Response([]), Response(exact_result)]) as mocked:
+            result = matcher._search("Exact Title", "show")
+            self.assertEqual(result, exact_result)
+            self.assertIn("/search/show/exact?", mocked.call_args_list[0].args[0].full_url)
+            self.assertIn("/search/show?", mocked.call_args_list[1].args[0].full_url)
+            self.assertEqual(matcher._search("Exact Title", "show"), exact_result)
+            self.assertEqual(mocked.call_count, 2)
 
 
 if __name__ == "__main__":
