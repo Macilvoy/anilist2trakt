@@ -33,7 +33,7 @@ def _similarity(left: str, right: str) -> float:
 class TraktCatalogMatcher:
     def __init__(self, client_id: str | None = None, timeout: float = 15.0,
                  threshold: float = 0.94, margin: float = 0.10,
-                 pause_seconds: float = 1.1):
+                 pause_seconds: float = 1.1, progress_callback=None):
         self.client_id = client_id or os.environ.get("TRAKT_CLIENT_ID", "")
         if not self.client_id:
             raise TraktMatchError("Trakt matching requires --trakt-client-id or TRAKT_CLIENT_ID.")
@@ -41,7 +41,12 @@ class TraktCatalogMatcher:
         self.threshold = threshold
         self.margin = margin
         self.pause_seconds = pause_seconds
+        self.progress_callback = progress_callback
         self.cache: dict[tuple[str, str], dict] = {}
+
+    def _progress(self, message: str) -> None:
+        if self.progress_callback:
+            self.progress_callback(message)
 
     def _request_search(self, title: str, media_type: str, exact: bool) -> list[dict]:
         suffix = "/exact" if exact else ""
@@ -55,6 +60,8 @@ class TraktCatalogMatcher:
                 "User-Agent": "anilist2trakt/0.3.0",
             },
         )
+        started = time.monotonic()
+        self._progress(f"Trakt API: requesting {'exact' if exact else 'broad'} {media_type} search for {title!r}...")
         try:
             with urlopen(request, timeout=self.timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
@@ -65,7 +72,11 @@ class TraktCatalogMatcher:
             raise TraktMatchError(f"Trakt catalog search failed: {exc}") from exc
         if not isinstance(data, list):
             raise TraktMatchError("Trakt search returned an unexpected response.")
-        time.sleep(self.pause_seconds)
+        elapsed = time.monotonic() - started
+        self._progress(f"Trakt API: received {len(data)} {media_type} candidates for {title!r} in {elapsed:.1f}s.")
+        if self.pause_seconds:
+            self._progress(f"Trakt API: respecting configured {self.pause_seconds:.1f}s request spacing.")
+            time.sleep(self.pause_seconds)
         return data
 
     def _search(self, title: str, media_type: str = "show") -> list[dict]:
@@ -78,11 +89,13 @@ class TraktCatalogMatcher:
         # candidates, avoiding unnecessary API calls for large AniList exports.
         results = self._request_search(title, media_type, exact=True)
         if not results:
+            self._progress(f"Trakt API: exact search found no candidates for {title!r}; broadening the search.")
             results = self._request_search(title, media_type, exact=False)
         self.cache[cache_key] = {"results": results}
         return results
 
     def match(self, title: str, year: str = "", media_type: str = "show") -> dict:
+        self._progress(f"Trakt matching: evaluating candidates for {title!r} ({media_type}, year {year or 'unknown'}).")
         results = self._search(title, media_type)
         ranked = []
         for result in results:
@@ -113,12 +126,15 @@ class TraktCatalogMatcher:
             })
         ranked.sort(key=lambda x: (x["confidence"], x["similarity"]), reverse=True)
         if not ranked:
+            self._progress(f"Trakt matching: no usable catalog candidates for {title!r}.")
             return {"status": "not_found", "candidates": []}
         best = ranked[0]
         second = ranked[1]["confidence"] if len(ranked) > 1 else 0.0
         decisive = best["confidence"] >= self.threshold and (best["confidence"] - second) >= self.margin
         if decisive:
+            self._progress(f"Trakt matching: accepted {best['title']!r} ({best['year'] or 'year unknown'}; confidence {best['confidence']:.3f}).")
             return {"status": "matched", "match": best, "candidates": ranked[:5]}
+        self._progress(f"Trakt matching: {len(ranked)} plausible candidate(s); leaving {title!r} for manual review.")
         return {"status": "ambiguous", "candidates": ranked[:5]}
 
     def match_show(self, title: str, year: str = "") -> dict:
