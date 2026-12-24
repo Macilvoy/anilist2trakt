@@ -2,7 +2,7 @@
 
 Convert an AniList data export into CSV files for Trakt's data importer.
 
-This is an **offline converter**. It reads files exported from AniList and writes files locally. It does not request account credentials, contact either service, or upload your data.
+This is a **local-first converter**. Normal conversion runs entirely offline and writes files locally. Optional `--match` mode contacts Trakt's public catalog-search API using your Trakt application client ID; it does not request your account password or OAuth token, access private account data, modify your Trakt account, or upload your AniList export.
 
 ## What it does
 
