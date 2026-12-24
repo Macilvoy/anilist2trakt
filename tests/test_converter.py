@@ -143,7 +143,7 @@ class ConverterTests(unittest.TestCase):
         matcher = TraktCatalogMatcher.__new__(TraktCatalogMatcher)
         matcher.threshold = 0.94
         matcher.margin = 0.10
-        matcher._search = lambda title: [
+        matcher._search = lambda title, media_type="show": [
             {"type": "show", "show": {"title": "Fullmetal Alchemist", "year": 2003,
              "ids": {"trakt": 1, "imdb": "tt0421357"}}},
             {"type": "show", "show": {"title": "Fullmetal Alchemist", "year": 2003,
