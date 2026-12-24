@@ -85,7 +85,8 @@ class TraktCatalogMatcher:
             similarity = _similarity(title, candidate_title)
             year_match = bool(year and candidate_year and str(year) == candidate_year)
             # Prefer a matching year, but never let year alone override a poor title match.
-            confidence = min(1.0, similarity + (0.04 if year_match else 0.0))
+            year_penalty = -0.20 if year and candidate_year and not year_match else 0.0
+            confidence = max(0.0, min(1.0, similarity + (0.04 if year_match else 0.0) + year_penalty))
             ids = show.get("ids") or {}
             if not ids.get("trakt"):
                 continue
