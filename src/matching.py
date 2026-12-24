@@ -45,8 +45,9 @@ class TraktCatalogMatcher:
         self.cache: dict[tuple[str, str], dict] = {}
 
     def _progress(self, message: str) -> None:
-        if self.progress_callback:
-            self.progress_callback(message)
+        callback = getattr(self, "progress_callback", None)
+        if callback:
+            callback(message)
 
     def _request_search(self, title: str, media_type: str, exact: bool) -> list[dict]:
         suffix = "/exact" if exact else ""
@@ -101,7 +102,8 @@ class TraktCatalogMatcher:
         for result in results:
             if result.get("type") != media_type:
                 continue
-            show = result.get("show") or {}
+            media = result.get(media_type) or result.get("show") or result.get("movie") or {}
+            show = media
             candidate_title = show.get("title") or ""
             candidate_year = str(show.get("year") or "")
             similarity = _similarity(title, candidate_title)
