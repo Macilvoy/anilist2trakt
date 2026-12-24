@@ -259,7 +259,7 @@ def convert(anime: Path | None, output_dir: Path,
     return payload
 
 
-def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, Path | None]:
+def _extract_export_zip(archive: Path, destination: Path) -> Path:
     """Copy only known AniList CSV members to safe temporary paths."""
     anime_names = {"anime.csv", "animelist.csv", "anime_list.csv"}
     
@@ -275,17 +275,17 @@ def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, 
             for kind, names in selected.items():
                 if len(names) > 1:
                     raise ValueError(f"{archive}: multiple {kind} CSV files found; pass a single CSV explicitly")
-            paths: dict[str, Path | None] = {"anime": None}
+            anime_path: Path | None = None
             for kind, names in selected.items():
                 if names:
                     target = destination / f"{kind}.csv"
                     target.write_bytes(bundle.read(names[0]))
-                    paths[kind] = target
+                    anime_path = target
     except zipfile.BadZipFile as exc:
         raise ValueError(f"{archive}: not a valid ZIP archive") from exc
-    if not paths["anime"]:
+    if anime_path is None:
         raise ValueError(f"{archive}: no animeList.csv found")
-    return paths["anime"], None
+    return anime_path
 
 
 def build_parser() -> argparse.ArgumentParser:
