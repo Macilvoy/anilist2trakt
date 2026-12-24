@@ -98,6 +98,34 @@ class AniListExporterTests(unittest.TestCase):
             self.assertIn("responses", snapshot)
             self.assertEqual(snapshot["unique_entries"]["anime"], 2)
 
+    def test_fetches_all_chunks_and_merges_custom_lists(self):
+        first = {"data": {"MediaListCollection": {"hasNextChunk": True, "lists": [
+            {"name": "Completed", "isCustomList": False, "isSplitCompletedList": False,
+             "entries": [collection_entry(1, 123, "First")]},
+        ]}}}
+        second = {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": [
+            {"name": "Favorites", "isCustomList": True, "isSplitCompletedList": False,
+             "entries": [collection_entry(1, 123, "First"), collection_entry(2, 456, "Second")]},
+        ]}}}
+        manga = {"data": {"MediaListCollection": {"hasNextChunk": False, "lists": []}}}
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("anilist_api.urlopen", side_effect=[Response(first), Response(second), Response(manga)]) as mocked:
+                with patch("anilist_api.time.sleep"):
+                    result = AniListClient().export("chunked_user", Path(temp))
+            self.assertEqual(result["anime_entries"], 2)
+            self.assertEqual(mocked.call_count, 3)
+            first_vars = json.loads(mocked.call_args_list[0].args[0].data)["variables"]
+            second_vars = json.loads(mocked.call_args_list[1].args[0].data)["variables"]
+            self.assertEqual(first_vars["chunk"], 1)
+            self.assertEqual(second_vars["chunk"], 2)
+            self.assertEqual(first_vars["perChunk"], 500)
+            rows = list(csv.DictReader((Path(temp) / "anilist_anime.csv").open(encoding="utf-8-sig")))
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(json.loads(rows[0]["list_names"]), ["Completed", "Favorites"])
+            snapshot = json.loads((Path(temp) / "anilist_snapshot.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(snapshot["responses"]["anime"]), 2)
+            self.assertEqual(snapshot["truncated_types"], [])
+
     def test_private_access_token_is_sent_as_bearer_header(self):
         payload = {"data": {"MediaListCollection": {"lists": []}}}
         with tempfile.TemporaryDirectory() as temp:
