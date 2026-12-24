@@ -169,20 +169,50 @@ def _convert_rows(
 
 def convert(anime: Path | None, output_dir: Path,
             score_scale: int | None, mapping_path: Path | None = None,
-            matcher: TraktCatalogMatcher | None = None) -> dict:
+            matcher: TraktCatalogMatcher | None = None,
+            progress_callback=None) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     mapping = _load_mapping(mapping_path)
     matches: dict[str, dict] = {}
     if matcher and anime is not None:
-        for source_row in _read_csv(anime):
+        source_rows = _read_csv(anime)
+        eligible = [
+            row for row in source_rows
+            if _value(row, "id") and _value(row, "title")
+            and _value(row, "status").upper() in {"COMPLETED", "PLANNING"}
+            and not any(mapping.get(_value(row, "id"), {}).get(key) for key in ID_FIELDS)
+        ]
+        total_to_match = len(eligible)
+        if progress_callback:
+            progress_callback(
+                f"Trakt matching stage: {total_to_match} eligible anime; "
+                f"{len(source_rows) - total_to_match} rows skipped (already mapped or not eligible)."
+            )
+        for index, source_row in enumerate(eligible, 1):
             source_id, title = _value(source_row, "id"), _value(source_row, "title")
             status = _value(source_row, "status").upper()
-            if source_id and title and status in {"COMPLETED", "PLANNING"} and not any(mapping.get(source_id, {}).get(k) for k in ID_FIELDS):
-                media_type = "movie" if _value(source_row, "format").upper() == "MOVIE" else "show"
-                match = matcher.match(title, _year(_value(source_row, "year")), media_type)
-                matches[source_id] = match
-                if match.get("status") == "matched":
-                    mapping[source_id] = {key: match["match"].get(key, "") for key in ID_FIELDS}
+            media_type = "movie" if _value(source_row, "format").upper() == "MOVIE" else "show"
+            if progress_callback:
+                progress_callback(
+                    f"Trakt matching [{index}/{total_to_match}]: {title} "
+                    f"({media_type}, AniList ID {source_id}, status {status})."
+                )
+            match = matcher.match(title, _year(_value(source_row, "year")), media_type)
+            matches[source_id] = match
+            if match.get("status") == "matched":
+                mapping[source_id] = {key: match["match"].get(key, "") for key in ID_FIELDS}
+            if progress_callback:
+                progress_callback(
+                    f"Trakt matching progress [{index}/{total_to_match}]: "
+                    f"{match.get('status', 'unknown')}; "
+                    f"{sum(1 for value in matches.values() if value.get('status') == 'matched')} matched, "
+                    f"{sum(1 for value in matches.values() if value.get('status') == 'ambiguous')} ambiguous, "
+                    f"{sum(1 for value in matches.values() if value.get('status') == 'not_found')} not found."
+                )
+        if progress_callback:
+            progress_callback("Trakt matching stage complete.")
+    if progress_callback:
+        progress_callback("Conversion stage: translating AniList rows into Trakt decisions.")
     history: list[dict[str, str]] = []
     watchlist: list[dict[str, str]] = []
     report: list[EntryResult] = []
@@ -191,6 +221,8 @@ def convert(anime: Path | None, output_dir: Path,
             raise FileNotFoundError(anime)
         report.extend(_convert_rows(_read_csv(anime), anime, mapping, score_scale, history, watchlist, matches))
 
+    if progress_callback:
+        progress_callback("Output stage: writing mapping template, match review, history, watchlist, and JSON report.")
     # Keep user-edited IDs, expose automatic matches, and append newly seen source entries.
     template = output_dir / "id_mapping_template.csv"
     template_rows: dict[str, dict[str, str]] = {}
@@ -256,6 +288,12 @@ def convert(anime: Path | None, output_dir: Path,
                            "not_found": counts.get("not_found", 0), "decisions": counts},
                "entries": [asdict(item) for item in report]}
     (output_dir / "conversion_report.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if progress_callback:
+        progress_callback(
+            f"Conversion complete: {len(report)} rows; {len(history)} history, "
+            f"{len(watchlist)} watchlist, {counts.get('ambiguous_match', 0)} ambiguous, "
+            f"{counts.get('not_found', 0)} not found, {counts.get('needs_id', 0)} still need IDs."
+        )
     return payload
 
 
@@ -316,14 +354,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.anilist_username and not args.export_zip and not args.anime:
         parser.error("provide --anilist-username, --export-zip, or --anime")
     try:
-        matcher = TraktCatalogMatcher(client_id=args.trakt_client_id) if args.match else None
+        progress = lambda message: print(message, file=sys.stderr)
+        matcher = TraktCatalogMatcher(client_id=args.trakt_client_id, progress_callback=progress) if args.match else None
         if args.anilist_username:
             exported = AniListClient(access_token=args.anilist_token).export(
                 args.anilist_username, args.output_dir,
-                progress_callback=lambda message: print(message, file=sys.stderr),
+                progress_callback=progress,
             )
             anime_path = Path(exported["anime_csv"])
-            result = convert(anime_path, args.output_dir, 100, args.mapping, matcher)
+            progress("AniList export stage complete; starting local conversion.")
+            result = convert(anime_path, args.output_dir, 100, args.mapping, matcher, progress)
             result["anilist_export"] = exported
             (args.output_dir / "conversion_report.json").write_text(
                 json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -339,9 +379,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.export_zip:
             with tempfile.TemporaryDirectory(prefix="anilist2trakt-") as temp:
                 anime_path = _extract_export_zip(args.export_zip, Path(temp))
-                result = convert(anime_path, args.output_dir, args.score_scale, args.mapping, matcher)
+                result = convert(anime_path, args.output_dir, args.score_scale, args.mapping, matcher, progress)
         else:
-            result = convert(args.anime, args.output_dir, args.score_scale, args.mapping, matcher)
+            result = convert(args.anime, args.output_dir, args.score_scale, args.mapping, matcher, progress)
     except (OSError, ValueError, TraktMatchError, AniListExportError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
