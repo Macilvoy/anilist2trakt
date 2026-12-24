@@ -324,7 +324,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         matcher = TraktCatalogMatcher(client_id=args.trakt_client_id) if args.match else None
         if args.anilist_username:
-            exported = AniListClient(access_token=args.anilist_token).export(args.anilist_username, args.output_dir)
+            exported = AniListClient(access_token=args.anilist_token).export(
+                args.anilist_username, args.output_dir,
+                progress_callback=lambda message: print(message, file=sys.stderr),
+            )
             anime_path = Path(exported["anime_csv"])
             manga_path = Path(exported["manga_csv"])
             result = convert(anime_path, manga_path, args.output_dir, 100, args.mapping, matcher)
