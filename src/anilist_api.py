@@ -142,9 +142,6 @@ class AniListClient:
         errors = data.get("errors") or []
         if errors:
             messages = "; ".join(str(item.get("message", "GraphQL error")) for item in errors)
-            if any(item.get("status") == 429 for item in errors) and attempt < MAX_RETRIES:
-                time.sleep(60)
-                return self._query(username, media_type)
             if "Not Found" in messages or "User" in messages:
                 raise AniListExportError(
                     f"Could not retrieve the {media_type.lower()} list for '{username}'. "
@@ -263,6 +260,7 @@ class AniListClient:
             "truncated_types": truncated_types,
             "notes": [
                 "AniList MediaListCollection currently returns up to 11,000 most recently updated unique entries per media type.",
+                "Requests use 500-entry chunks and continue until hasNextChunk is false or the documented 11,000-entry ceiling is reached.",
                 "All returned status and custom-list groups across every fetched chunk were traversed and duplicate list-entry appearances were collapsed.",
                 "This snapshot contains the complete GraphQL responses returned by AniList for both media types.",
             ],
