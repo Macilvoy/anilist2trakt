@@ -22,8 +22,8 @@ MIN_REQUEST_INTERVAL = 2.1
 MAX_RETRIES = 3
 
 QUERY = """
-query ExportMediaList($userName: String!, $type: MediaType!) {
-  MediaListCollection(userName: $userName, type: $type) {
+query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perChunk: Int) {
+  MediaListCollection(userName: $userName, type: $type, chunk: $chunk, perChunk: $perChunk) {
     hasNextChunk
     lists {
       name
@@ -89,10 +89,10 @@ class AniListClient:
         self.timeout = timeout
         self._last_request = 0.0
 
-    def _query(self, username: str, media_type: str) -> dict[str, Any]:
+    def _query(self, username: str, media_type: str, chunk: int = 1, per_chunk: int = 500) -> dict[str, Any]:
         payload = json.dumps({
             "query": QUERY,
-            "variables": {"userName": username, "type": media_type},
+            "variables": {"userName": username, "type": media_type, "chunk": chunk, "perChunk": per_chunk},
         }).encode("utf-8")
         headers = {
             "Accept": "application/json",
