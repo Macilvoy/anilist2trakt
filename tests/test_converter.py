@@ -2,9 +2,10 @@ import csv
 import json
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
-from anilist2trakt import convert
+from anilist2trakt import _extract_export_zip, convert
 from matching import TraktCatalogMatcher, _similarity
 
 
@@ -209,6 +210,27 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(len(review), 2)
             self.assertEqual(review[0]["trakt_id"], "1")
             self.assertEqual(result["summary"]["history"], 0)
+
+
+    def test_anilist_export_zip_is_read_without_extracting_untrusted_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "anilist-export.zip"
+            with zipfile.ZipFile(archive, "w") as bundle:
+                bundle.writestr("export/animeList.csv",
+                    "media_id,media_name,media_format,list_status\\n"
+                    "11,Zip Anime,TV,COMPLETED\\n")
+                bundle.writestr("../../outside.txt", "must not be extracted")
+            destination = root / "safe-temp"
+            destination.mkdir()
+            anime, manga = _extract_export_zip(archive, destination)
+            self.assertIsNotNone(anime)
+            self.assertIsNone(manga)
+            self.assertTrue(anime.is_file())
+            self.assertFalse((root / "outside.txt").exists())
+            out = root / "out"
+            result = convert(anime, None, out, None)
+            self.assertEqual(result["summary"]["needs_id"], 1)
 
 
 if __name__ == "__main__":
