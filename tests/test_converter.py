@@ -270,5 +270,36 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(mocked.call_count, 2)
 
 
+    def test_progress_callback_reports_matching_and_conversion_stages(self):
+        class FakeMatcher:
+            def match(self, title, year="", media_type="show"):
+                return {
+                    "status": "not_found",
+                    "candidates": [],
+                }
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "First Anime", "list_status": "COMPLETED"},
+                {"media_id": "2", "media_name": "Second Anime", "list_status": "PLANNING"},
+                {"media_id": "3", "media_name": "Currently Watching", "list_status": "CURRENT"},
+            ])
+            messages = []
+            result = convert(
+                anime, root / "out", None, matcher=FakeMatcher(),
+                progress_callback=messages.append,
+            )
+
+            self.assertTrue(any("2 eligible anime" in message for message in messages))
+            self.assertTrue(any("Trakt matching [1/2]: First Anime" in message for message in messages))
+            self.assertTrue(any("Trakt matching [2/2]: Second Anime" in message for message in messages))
+            self.assertTrue(any("0 matched, 0 ambiguous, 1 not found" in message for message in messages))
+            self.assertTrue(any("Conversion stage:" in message for message in messages))
+            self.assertTrue(any("Output stage:" in message for message in messages))
+            self.assertTrue(any("Conversion complete:" in message for message in messages))
+            self.assertEqual(result["summary"]["not_found"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
