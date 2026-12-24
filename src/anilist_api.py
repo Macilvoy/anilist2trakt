@@ -117,7 +117,7 @@ class AniListClient:
                 self._last_request = time.monotonic()
                 detail = exc.read().decode("utf-8", errors="replace")[:1000]
                 if exc.code == 429 and attempt < MAX_RETRIES:
-                    retry_after = exc.headers.get("Retry-After", "")
+                    retry_after = (exc.headers or {}).get("Retry-After", "")
                     try:
                         wait = max(float(retry_after), MIN_REQUEST_INTERVAL)
                     except (TypeError, ValueError):
