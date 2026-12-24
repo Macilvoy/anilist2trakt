@@ -301,10 +301,6 @@ class ConverterTests(unittest.TestCase):
             self.assertEqual(result["summary"]["not_found"], 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
     def test_review_csv_uses_actual_candidate_title_and_year_keys(self):
         class FakeMatcher:
             def match(self, title, year="", media_type="show"):
@@ -373,3 +369,7 @@ if __name__ == "__main__":
         result = matcher.match("Example Film", "2020", "movie")
         self.assertEqual(result["status"], "matched")
         self.assertEqual(result["match"]["trakt_id"], "12")
+
+
+if __name__ == "__main__":
+    unittest.main()
