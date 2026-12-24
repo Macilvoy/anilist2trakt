@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 from matching import TraktCatalogMatcher, TraktMatchError
+from anilist_api import AniListClient, AniListExportError
 
 ID_FIELDS = ("trakt_id", "imdb_id", "tmdb_id", "tvdb_id")
 TRAKT_FIELDS = (*ID_FIELDS, "type", "watched_at", "watchlisted_at", "rating", "rated_at")
@@ -252,7 +253,7 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
     counts: dict[str, int] = {}
     for item in report:
         counts[item.decision] = counts.get(item.decision, 0) + 1
-    payload = {"tool": "anilist2trakt", "version": "0.2.0", "score_scale": score_scale,
+    payload = {"tool": "anilist2trakt", "version": "0.3.0", "score_scale": score_scale,
                "summary": {"total": len(report), "history": len(history), "watchlist": len(watchlist),
                            "needs_id": counts.get("needs_id", 0), "ambiguous_matches": counts.get("ambiguous_match", 0),
                            "not_found": counts.get("not_found", 0), "decisions": counts},
@@ -293,7 +294,9 @@ def _extract_export_zip(archive: Path, destination: Path) -> tuple[Path | None, 
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Convert AniList CSV exports into Trakt importer CSV files.")
+    parser = argparse.ArgumentParser(description="Export AniList lists and convert them into Trakt importer CSV files.")
+    parser.add_argument("--anilist-username", help="Fetch anime and manga directly from AniList by username (public lists need no token).")
+    parser.add_argument("--anilist-token", "--anilist-access-token", dest="anilist_token", help="AniList OAuth access token for private lists; prefer ANILIST_ACCESS_TOKEN environment variable.")
     parser.add_argument("--export-zip", type=Path, help="AniList export ZIP containing animeList.csv and/or mangaList.csv.")
     parser.add_argument("--anime", type=Path, help="AniList anime CSV export.")
     parser.add_argument("--manga", type=Path, help="AniList manga CSV export (reported, not imported).")
@@ -308,19 +311,40 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.anilist_username and (args.export_zip or args.anime or args.manga):
+        parser.error("--anilist-username cannot be combined with --export-zip, --anime, or --manga")
+    if args.anilist_token and not args.anilist_username:
+        parser.error("--anilist-token requires --anilist-username")
     if args.export_zip and (args.anime or args.manga):
         parser.error("--export-zip cannot be combined with --anime or --manga")
-    if not args.export_zip and not args.anime and not args.manga:
-        parser.error("provide --export-zip, --anime, --manga, or both CSV files")
+    if not args.anilist_username and not args.export_zip and not args.anime and not args.manga:
+        parser.error("provide --anilist-username, --export-zip, --anime, --manga, or both CSV files")
     try:
         matcher = TraktCatalogMatcher(client_id=args.trakt_client_id) if args.match else None
+        if args.anilist_username:
+            exported = AniListClient(access_token=args.anilist_token).export(args.anilist_username, args.output_dir)
+            anime_path = Path(exported["anime_csv"])
+            manga_path = Path(exported["manga_csv"])
+            result = convert(anime_path, manga_path, args.output_dir, args.score_scale, args.mapping, matcher)
+            result["anilist_export"] = exported
+            (args.output_dir / "conversion_report.json").write_text(
+                json.dumps(result, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+            )
+            print(json.dumps({
+                "anilist_username": exported["username"],
+                "anilist_anime_entries": exported["anime_entries"],
+                "anilist_manga_entries": exported["manga_entries"],
+                **result["summary"],
+            }, ensure_ascii=False, indent=2))
+            print(f"Output written to: {args.output_dir.resolve()}")
+            return 0
         if args.export_zip:
             with tempfile.TemporaryDirectory(prefix="anilist2trakt-") as temp:
                 anime_path, manga_path = _extract_export_zip(args.export_zip, Path(temp))
                 result = convert(anime_path, manga_path, args.output_dir, args.score_scale, args.mapping, matcher)
         else:
             result = convert(args.anime, args.manga, args.output_dir, args.score_scale, args.mapping, matcher)
-    except (OSError, ValueError, TraktMatchError) as exc:
+    except (OSError, ValueError, TraktMatchError, AniListExportError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(result["summary"], ensure_ascii=False, indent=2))
