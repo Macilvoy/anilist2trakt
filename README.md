@@ -58,7 +58,7 @@ The first run creates:
 python -m anilist2trakt --anime anime.csv --match --output-dir out
 ```
 
-Matching searches Trakt's movie or show catalog based on AniList's `media_format`, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
+Matching searches Trakt's movie or show catalog based on AniList's `media_format`. It tries exact-title search first and falls back to broader search when exact search finds nothing, caches repeated titles, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
 
 **Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. The output selects one identifier per item (preferring Trakt ID, then TMDB, IMDb, and TVDB) to avoid duplicate catalog matches. Keep the `anilist_id` column unchanged. Then rerun:
 
