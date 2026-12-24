@@ -231,7 +231,8 @@ class ConverterTests(unittest.TestCase):
             self.assertFalse((root / "outside.txt").exists())
             out = root / "out"
             result = convert(anime, None, out, None)
-            self.assertEqual(result["summary"]["needs_id"], 1)
+            self.assertEqual(result["summary"]["total"], 1, result)
+            self.assertEqual(result["summary"]["needs_id"], 1, result["entries"])
 
 
     def test_matcher_does_not_auto_accept_same_title_with_wrong_year(self):
