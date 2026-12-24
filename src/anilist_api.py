@@ -282,6 +282,7 @@ class AniListClient:
             "username": username,
             "anime_entries": unique_counts["anime"],
             "manga_entries": unique_counts["manga"],
+            "truncated_types": truncated_types,
             "snapshot": str(output_dir / "anilist_snapshot.json"),
             "anime_csv": str(output_dir / "anilist_anime.csv"),
             "manga_csv": str(output_dir / "anilist_manga.csv"),
