@@ -41,7 +41,8 @@ def collection_entry(entry_id, media_id, title, status="COMPLETED", fmt="TV"):
             "seasonYear": 2020,
             "countryOfOrigin": "JP",
             "source": "MANGA",
-            "siteUrl": "https://anilist.co/anime/123",\n            "synonyms": ["Alternate Example", "別題"],
+            "siteUrl": "https://anilist.co/anime/123",
+            "synonyms": ["Alternate Example", "別題"],
         },
     }
 
@@ -103,7 +104,8 @@ class AniListExporterTests(unittest.TestCase):
             self.assertEqual(anime_rows[0]["list_hidden_from_status_lists"], "False")
             self.assertEqual(json.loads(anime_rows[0]["list_advanced_scores"]), [8.5, 9.0])
             self.assertEqual(anime_rows[0]["media_name_english"], "Example English")
-            self.assertEqual(json.loads(anime_rows[0]["media_synonyms"]), ["Alternate Example", "別題"])\n            self.assertEqual(anime_rows[0]["list_started_at"], "2020-01-02")
+            self.assertEqual(json.loads(anime_rows[0]["media_synonyms"]), ["Alternate Example", "別題"])
+            self.assertEqual(anime_rows[0]["list_started_at"], "2020-01-02")
             self.assertEqual(json.loads(anime_rows[0]["list_names"]), ["Completed", "Favorites"])
             self.assertEqual(json.loads(anime_rows[1]["list_names"]), ["Favorites"])
             self.assertEqual(set(anime_rows[0]), set(CSV_FIELDS))
