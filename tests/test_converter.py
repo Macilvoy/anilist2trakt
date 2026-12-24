@@ -219,8 +219,8 @@ class ConverterTests(unittest.TestCase):
             archive = root / "anilist-export.zip"
             with zipfile.ZipFile(archive, "w") as bundle:
                 bundle.writestr("export/animeList.csv",
-                    "media_id,media_name,media_format,list_status\\n"
-                    "11,Zip Anime,TV,COMPLETED\\n")
+                    "media_id,media_name,media_format,list_status\n"
+                    "11,Zip Anime,TV,COMPLETED\n")
                 bundle.writestr("../../outside.txt", "must not be extracted")
             destination = root / "safe-temp"
             destination.mkdir()
