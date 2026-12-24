@@ -91,5 +91,25 @@ class ConverterTests(unittest.TestCase):
                 convert(anime, None, root / "out", None, mapping)
 
 
+    def test_edited_mapping_template_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            anime = self.write_csv(root, "anime.csv", [
+                {"media_id": "1", "media_name": "Finished", "list_status": "COMPLETED"},
+            ])
+            out = root / "out"
+            convert(anime, None, out, None)
+            template = out / "id_mapping_template.csv"
+            rows = self.read_csv(template)
+            rows[0]["imdb_id"] = "tt7654321"
+            with template.open("w", encoding="utf-8", newline="") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+                writer.writeheader()
+                writer.writerows(rows)
+            result = convert(anime, None, out, None, template)
+            self.assertEqual(result["summary"]["history"], 1)
+            self.assertEqual(self.read_csv(template)[0]["imdb_id"], "tt7654321")
+
+
 if __name__ == "__main__":
     unittest.main()
