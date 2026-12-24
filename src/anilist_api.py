@@ -16,7 +16,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 API_URL = "https://graphql.anilist.co"
-USER_AGENT = "anilist2trakt/0.3.0"
+USER_AGENT = "anilist2trakt/0.4.0"
 # AniList currently documents a temporary 30 requests/minute degraded limit.
 MIN_REQUEST_INTERVAL = 2.1
 DEFAULT_TIMEOUT = 30.0
