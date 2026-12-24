@@ -33,6 +33,16 @@ From the repository root:
 python -m pip install .
 ```
 
+If you already installed an earlier version, installing once is not enough to update it. Pull the latest repository changes and reinstall into the same Python interpreter you use to run the tool:
+
+```powershell
+git pull
+python -m pip install --force-reinstall .
+python -m anilist2trakt --help
+```
+
+The help output should include `--anilist-username` and `--anilist-token`. If you downloaded a ZIP instead of cloning the repository, download the latest `main` ZIP, extract it, and run the install command from that new folder.
+
 ## Usage
 
 ### All-in-one: fetch directly from AniList
