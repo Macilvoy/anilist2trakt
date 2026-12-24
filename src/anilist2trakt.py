@@ -22,6 +22,7 @@ ALIASES = {
     "id": ("media_id", "id", "anilist_id"),
     "title": ("media_name_english", "english_title", "title_english", "media_name", "title", "name", "media_name_romaji", "romaji_title"),
     "year": ("media_start_year", "start_year", "year", "release_year"),
+    "format": ("media_format", "format"),
     "status": ("list_status", "status"),
     "score": ("list_score", "score"),
     "progress": ("list_progress", "progress"),
@@ -137,12 +138,13 @@ def _convert_rows(
                     item.decision, item.reason = "needs_id", "No Trakt/IMDb/TMDB/TVDB catalog ID supplied; title-only rows are not importable"
             else:
                 output = {k: ids.get(k, "") for k in ID_FIELDS}
-                output.update({"type": "show", "watched_at": "", "watchlisted_at": "",
+                media_type = "movie" if _value(row, "format").upper() == "MOVIE" else "show"
+                output.update({"type": media_type, "watched_at": "", "watchlisted_at": "",
                                "rating": _rating(_value(row, "score"), score_scale), "rated_at": ""})
                 if status == "COMPLETED":
                     history.append(output)
                     item.decision, item.reason = "history", "completed entry mapped using supplied external catalog ID"
-                    item.warnings.append("type=show marks the whole show watched in Trakt; AniList episode progress is not mapped.")
+                    item.warnings.append("A completed anime movie/show is marked watched at title level; AniList episode progress is not mapped.")
                 else:
                     output["rating"] = ""
                     watchlist.append(output)
@@ -168,7 +170,8 @@ def convert(anime: Path | None, manga: Path | None, output_dir: Path,
             source_id, title = _value(source_row, "id"), _value(source_row, "title")
             status = _value(source_row, "status").upper()
             if source_id and title and status in {"COMPLETED", "PLANNING"} and not any(mapping.get(source_id, {}).get(k) for k in ID_FIELDS):
-                match = matcher.match_show(title, _year(_value(source_row, "year")))
+                media_type = "movie" if _value(source_row, "format").upper() == "MOVIE" else "show"
+                match = matcher.match(title, _year(_value(source_row, "year")), media_type)
                 matches[source_id] = match
                 if match.get("status") == "matched":
                     mapping[source_id] = {key: match["match"].get(key, "") for key in ID_FIELDS}
