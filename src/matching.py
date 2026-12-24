@@ -33,7 +33,7 @@ def _similarity(left: str, right: str) -> float:
 class TraktCatalogMatcher:
     def __init__(self, client_id: str | None = None, timeout: float = 15.0,
                  threshold: float = 0.94, margin: float = 0.10,
-                 pause_seconds: float = 0.15):
+                 pause_seconds: float = 1.1):
         self.client_id = client_id or os.environ.get("TRAKT_CLIENT_ID", "")
         if not self.client_id:
             raise TraktMatchError("Trakt matching requires --trakt-client-id or TRAKT_CLIENT_ID.")
@@ -43,15 +43,11 @@ class TraktCatalogMatcher:
         self.pause_seconds = pause_seconds
         self.cache: dict[tuple[str, str], dict] = {}
 
-    def _search(self, title: str, media_type: str = "show") -> list[dict]:
-        if media_type not in {"show", "movie"}:
-            raise ValueError(f"Unsupported Trakt media type: {media_type}")
-        cache_key = (_key(title), media_type)
-        if cache_key in self.cache:
-            return self.cache[cache_key].get("results", [])
+    def _request_search(self, title: str, media_type: str, exact: bool) -> list[dict]:
+        suffix = "/exact" if exact else ""
         params = urlencode({"query": title, "extended": "full", "limit": 10})
         request = Request(
-            f"https://api.trakt.tv/search/{media_type}?{params}",
+            f"https://api.trakt.tv/search/{media_type}{suffix}?{params}",
             headers={
                 "Content-Type": "application/json",
                 "trakt-api-version": "2",
@@ -69,9 +65,22 @@ class TraktCatalogMatcher:
             raise TraktMatchError(f"Trakt catalog search failed: {exc}") from exc
         if not isinstance(data, list):
             raise TraktMatchError("Trakt search returned an unexpected response.")
-        self.cache[cache_key] = {"results": data}
         time.sleep(self.pause_seconds)
         return data
+
+    def _search(self, title: str, media_type: str = "show") -> list[dict]:
+        if media_type not in {"show", "movie"}:
+            raise ValueError(f"Unsupported Trakt media type: {media_type}")
+        cache_key = (_key(title), media_type)
+        if cache_key in self.cache:
+            return self.cache[cache_key].get("results", [])
+        # Exact-title search is cheaper and safer. Broaden only when it yields no
+        # candidates, avoiding unnecessary API calls for large AniList exports.
+        results = self._request_search(title, media_type, exact=True)
+        if not results:
+            results = self._request_search(title, media_type, exact=False)
+        self.cache[cache_key] = {"results": results}
+        return results
 
     def match(self, title: str, year: str = "", media_type: str = "show") -> dict:
         results = self._search(title, media_type)
