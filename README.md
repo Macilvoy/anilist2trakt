@@ -7,7 +7,7 @@ This is a **local-first converter**. CSV/ZIP conversion runs entirely offline an
 ## What it does
 
 - Fetches the anime list directly from AniList by username through the official GraphQL API; private lists are supported with an AniList OAuth access token.
-- Traverses standard status lists and custom lists, deduplicates entries that appear in multiple groups, and preserves the full API response in a local JSON snapshot.
+- Traverses anime standard status lists and custom lists, deduplicates entries that appear in multiple groups, and preserves the full API response in a local JSON snapshot. Manga is not fetched or exported; a stale legacy `anilist_manga.csv` in a reused output directory is removed during direct export.
 - Reads AniList anime CSV exports (common header variants supported).
 - Maps `COMPLETED` anime entries to Trakt watched history and `PLANNING` entries to the Trakt watchlist.
 - Preserves original AniList rows and conversion decisions in `conversion_report.json`.
