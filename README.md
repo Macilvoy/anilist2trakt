@@ -107,7 +107,7 @@ The conversion creates:
 
 - `id_mapping_template.csv` — AniList IDs and titles with blank external-ID columns.
 - `conversion_report.json` — every source row, preserved source fields, decisions, match candidates, and warnings.
-- `trakt_match_review.csv` — candidate rows for ambiguous or unmatched catalog searches, ready for manual review.
+- `trakt_match_review.csv` — candidate rows for ambiguous or unmatched catalog searches, including candidate titles, years, IDs, confidence, and links where Trakt returned candidates.
 - `trakt_history.csv` and `trakt_watchlist.csv` — valid-header CSV files; unresolved rows are deliberately excluded.
 
 **Automatic matching (recommended first pass):** create a [Trakt API application](https://trakt.tv/oauth/applications) to obtain its public client ID, then set `TRAKT_CLIENT_ID` in your shell or pass `--trakt-client-id`. A **Client ID** identifies your Trakt API application. It is not your Trakt username, account ID, password, Client Secret, or OAuth access token. You only need the Client ID: this tool searches Trakt's public catalog and never signs in to or changes your Trakt account.
@@ -140,9 +140,9 @@ Alternatively, pass it directly with `--trakt-client-id YOUR_CLIENT_ID`. The env
 python -m anilist2trakt --anime anime.csv --match --output-dir out
 ```
 
-Matching searches Trakt's movie or show catalog based on AniList's `media_format`. It tries exact-title search first and falls back to broader search when exact search finds nothing, caches repeated titles, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json`. Similar/duplicate titles are left unresolved. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
+Matching searches Trakt's movie or show catalog based on AniList's `media_format`. It tries exact-title search first and falls back to broader search when exact search finds nothing, caches repeated titles, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json` and, for unresolved results, `trakt_match_review.csv`. Similar/duplicate titles are left unresolved. Movie and show candidate payloads are parsed separately. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
 
-**Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. The output selects one identifier per item (preferring Trakt ID, then TMDB, IMDb, and TVDB) to avoid duplicate catalog matches. Keep the `anilist_id` column unchanged. Then rerun:
+**Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. The output selects one identifier per item (preferring Trakt ID, then TMDB, IMDb, and TVDB). If multiple AniList entries resolve to the same media type and selected Trakt catalog ID, only one importer row is emitted; all source entries remain in the JSON report and the suppressed entries are marked `duplicate_merged`. If duplicate source ratings conflict, the merged importer row omits its rating rather than choosing arbitrarily. A completed-history row takes precedence over a watchlist row for the same Trakt item. Keep the `anilist_id` column unchanged. Then rerun:
 
 ```powershell
 python -m anilist2trakt --anime anime.csv --mapping out\id_mapping_template.csv --output-dir out
@@ -179,7 +179,7 @@ Only mapped completed entries receive a rating in the history CSV. A rating is c
 Other important constraints:
 
 - `CURRENT`, `PAUSED`, `DROPPED`, and `REPEATING` have no exact equivalent in this simple Trakt import workflow. They are retained for manual review.
-- AniList list start/completion dates are not necessarily actual watch timestamps. The converter does not turn them into watch history dates.
+- AniList list start/completion dates are not necessarily actual watch timestamps. By default, the converter leaves `watched_at` and `watchlisted_at` blank. If you explicitly want to use AniList's list completion date as an approximation, pass `--use-anilist-completion-date`; the value is normalized to UTC ISO-8601. This is opt-in because list completion is not proof of the actual viewing time. AniList list-entry creation dates are not used as watchlist timestamps.
 - Repeat counts, notes, and episode progress remain in the report.
 - A title/year is included in the mapping template for human matching, but is not treated as an importer catalog ID.
 
