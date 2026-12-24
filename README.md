@@ -13,7 +13,7 @@ This is a **local-first converter**. CSV/ZIP conversion runs entirely offline an
 - Preserves original AniList rows and conversion decisions in `conversion_report.json`.
 - Creates an ID-mapping template because AniList media IDs are not valid Trakt catalog IDs.
 - Emits import rows only when a real Trakt, IMDb, TMDB, or TVDB ID has been supplied.
-- Can search Trakt's public catalog and auto-fill high-confidence movie/show matches; ambiguous matches stay in the review report.
+- Can search Trakt's public catalog using AniList English, Romaji, native, and synonym titles; matching results are cached persistently so interrupted runs resume without repeating API searches.
 - Converts direct-API scores from a fixed AniList `POINT_100` response to Trakt's 1–10 scale; CSV imports require you to explicitly provide `--score-scale`.
 
 ## Why Trakt catalog IDs are required
@@ -77,7 +77,7 @@ ambiguous / not-found totals; conversion then reports its output-writing stage
 and final decision totals. The JSON summary remains on standard output. This
 makes long stages observable instead of leaving the terminal apparently idle.
 
-Tune request behavior with environment variables (defaults shown):
+Trakt search uses conservative request spacing and retries HTTP 429 responses according to `Retry-After`. The persistent cache is stored in `OUTPUT_DIR/trakt_search_cache.json`; delete that file only if you explicitly want to refresh catalog searches. A run interrupted halfway through can be restarted with the same output directory and will reuse completed searches and mappings.\n\nTune AniList request behavior with environment variables (defaults shown):
 
 ```powershell
 $env:ANILIST_REQUEST_TIMEOUT_SECONDS = "30"
@@ -140,7 +140,7 @@ Alternatively, pass it directly with `--trakt-client-id YOUR_CLIENT_ID`. The env
 python -m anilist2trakt --anime anime.csv --match --output-dir out
 ```
 
-Matching searches Trakt's movie or show catalog based on AniList's `media_format`. It tries exact-title search first and falls back to broader search when exact search finds nothing, caches repeated titles, compares normalized titles (including Unicode titles), considers the AniList year, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json` and, for unresolved results, `trakt_match_review.csv`. Similar/duplicate titles are left unresolved. Movie and show candidate payloads are parsed separately. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
+Matching searches Trakt's movie or show catalog based on AniList's `media_format`. It evaluates English, Romaji, native, and AniList synonym titles, uses token-order-tolerant similarity and release-year evidence, and only auto-accepts a high-confidence result with a sufficient margin over the next candidate. Search responses are persisted in `trakt_search_cache.json` (or `--trakt-cache`) after each successful search, so interrupted runs resume without repeating completed API calls. Existing `id_mapping_template.csv` IDs are automatically reused on subsequent runs; manually corrected mappings do not need to be passed again with `--mapping`. Candidate titles, years, IDs, confidence scores, and review status are written to `conversion_report.json` and, for unresolved results, `trakt_match_review.csv`. Similar/duplicate titles are left unresolved. Movie and show candidate payloads are parsed separately. The generated mapping template contains accepted IDs and can be edited to resolve the rest.
 
 **Manual mapping:** fill at least one external ID column in `id_mapping_template.csv` for each unresolved anime. Accepted columns are `trakt_id`, `imdb_id`, `tmdb_id`, and `tvdb_id`. The output selects one identifier per item (preferring Trakt ID, then TMDB, IMDb, and TVDB). If multiple AniList entries resolve to the same media type and selected Trakt catalog ID, only one importer row is emitted; all source entries remain in the JSON report and the suppressed entries are marked `duplicate_merged`. If duplicate source ratings conflict, the merged importer row omits its rating rather than choosing arbitrarily. A completed-history row takes precedence over a watchlist row for the same Trakt item. Keep the `anilist_id` column unchanged. Then rerun:
 
