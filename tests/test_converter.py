@@ -146,7 +146,7 @@ class ConverterTests(unittest.TestCase):
         matcher._search = lambda title: [
             {"type": "show", "show": {"title": "Fullmetal Alchemist", "year": 2003,
              "ids": {"trakt": 1, "imdb": "tt0421357"}}},
-            {"type": "show", "show": {"title": "Fullmetal Alchemist: Brotherhood", "year": 2009,
+            {"type": "show", "show": {"title": "Fullmetal Alchemist", "year": 2003,
              "ids": {"trakt": 2, "imdb": "tt1355642"}}},
         ]
         result = matcher.match_show("Fullmetal Alchemist")
