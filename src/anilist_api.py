@@ -19,7 +19,9 @@ API_URL = "https://graphql.anilist.co"
 USER_AGENT = "anilist2trakt/0.3.0"
 # AniList currently documents a temporary 30 requests/minute degraded limit.
 MIN_REQUEST_INTERVAL = 2.1
-MAX_RETRIES = 3
+DEFAULT_TIMEOUT = 30.0
+DEFAULT_MAX_RETRIES = 3
+MAX_CONFIGURED_RETRIES = 10
 
 QUERY = """
 query ExportMediaList($userName: String!, $type: MediaType!, $chunk: Int, $perChunk: Int) {
@@ -85,12 +87,21 @@ class AniListExportError(RuntimeError):
 
 
 class AniListClient:
-    def __init__(self, access_token: str | None = None, timeout: float = 30.0):
+    def __init__(self, access_token: str | None = None, timeout: float | None = None, max_retries: int | None = None):
         self.access_token = access_token or os.environ.get("ANILIST_ACCESS_TOKEN", "")
-        self.timeout = timeout
+        try:
+            self.timeout = float(timeout if timeout is not None else os.environ.get("ANILIST_REQUEST_TIMEOUT_SECONDS", DEFAULT_TIMEOUT))
+            retries = int(max_retries if max_retries is not None else os.environ.get("ANILIST_MAX_RETRIES", DEFAULT_MAX_RETRIES))
+        except (TypeError, ValueError) as exc:
+            raise AniListExportError("ANILIST_REQUEST_TIMEOUT_SECONDS must be positive and ANILIST_MAX_RETRIES must be an integer from 0 to 10.") from exc
+        if self.timeout <= 0:
+            raise AniListExportError("ANILIST_REQUEST_TIMEOUT_SECONDS must be greater than zero.")
+        if not 0 <= retries <= MAX_CONFIGURED_RETRIES:
+            raise AniListExportError("ANILIST_MAX_RETRIES must be between 0 and 10.")
+        self.max_retries = retries
         self._last_request = 0.0
 
-    def _query(self, username: str, media_type: str, chunk: int = 1, per_chunk: int = 500) -> dict[str, Any]:
+    def _query(self, username: str, media_type: str, chunk: int = 1, per_chunk: int = 500, progress_callback: Callable[[str], None] | None = None) -> dict[str, Any]:
         payload = json.dumps({
             "query": QUERY,
             "variables": {"userName": username, "type": media_type, "chunk": chunk, "perChunk": per_chunk},
@@ -102,7 +113,7 @@ class AniListClient:
         }
         if self.access_token:
             headers["Authorization"] = f"Bearer {self.access_token}"
-        for attempt in range(MAX_RETRIES + 1):
+        for attempt in range(self.max_retries + 1):
             delay = MIN_REQUEST_INTERVAL - (time.monotonic() - self._last_request)
             if delay > 0:
                 time.sleep(delay)
@@ -116,13 +127,16 @@ class AniListClient:
             except HTTPError as exc:
                 self._last_request = time.monotonic()
                 detail = exc.read().decode("utf-8", errors="replace")[:1000]
-                if exc.code == 429 and attempt < MAX_RETRIES:
+                if exc.code == 429 and attempt < self.max_retries:
                     retry_after = (exc.headers or {}).get("Retry-After", "")
                     try:
                         wait = max(float(retry_after), MIN_REQUEST_INTERVAL)
                     except (TypeError, ValueError):
                         wait = 60.0
-                    time.sleep(min(wait, 300.0))
+                    wait = min(wait, 300.0)
+                    if progress_callback:
+                        progress_callback(f"AniList rate-limited chunk {chunk}/22; retry {attempt + 1}/{self.max_retries} in {wait:g}s (HTTP 429).")
+                    time.sleep(wait)
                     continue
                 if exc.code in (401, 403):
                     raise AniListExportError(
@@ -131,8 +145,12 @@ class AniListClient:
                     ) from exc
                 raise AniListExportError(f"AniList returned HTTP {exc.code}: {detail}") from exc
             except (URLError, TimeoutError) as exc:
-                if attempt < MAX_RETRIES:
-                    time.sleep(min(2 ** attempt, 8))
+                if attempt < self.max_retries:
+                    wait = min(2 ** attempt, 8)
+                    reason = "timed out" if isinstance(exc, TimeoutError) or "timed out" in str(exc).lower() else "connection failed"
+                    if progress_callback:
+                        progress_callback(f"AniList {reason} for chunk {chunk}/22; retry {attempt + 1}/{self.max_retries} in {wait}s ({self.timeout:g}s request timeout).")
+                    time.sleep(wait)
                     continue
                 raise AniListExportError(f"Could not reach AniList: {exc}") from exc
             except json.JSONDecodeError as exc:
@@ -185,9 +203,13 @@ class AniListClient:
             while has_next_chunk and chunk <= 22:
                 if progress_callback:
                     progress_callback(f"Fetching AniList {kind} list (chunk {chunk}/22)...")
-                response = self._query(username, media_type, chunk=chunk, per_chunk=500)
+                started = time.monotonic()
+                response = self._query(username, media_type, chunk=chunk, per_chunk=500, progress_callback=progress_callback)
                 pages.append(response)
                 collection = response["data"]["MediaListCollection"]
+                entry_count = sum(len(group.get("entries") or []) for group in collection.get("lists") or [])
+                if progress_callback:
+                    progress_callback(f"Received AniList {kind} chunk {chunk}; {entry_count} list entries in {time.monotonic() - started:.1f}s.")
                 has_next_chunk = bool(collection.get("hasNextChunk"))
                 chunk += 1
             if has_next_chunk:
