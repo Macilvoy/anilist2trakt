@@ -191,6 +191,13 @@ class AniListClient:
         if not username:
             raise AniListExportError("AniList username cannot be empty.")
         output_dir.mkdir(parents=True, exist_ok=True)
+        # Manga is outside Trakt's supported import scope. Remove the legacy
+        # generated CSV so reusing an old output directory cannot package stale manga.
+        legacy_manga = output_dir / "anilist_manga.csv"
+        if legacy_manga.exists():
+            legacy_manga.unlink()
+            if progress_callback:
+                progress_callback("Removed stale legacy anilist_manga.csv; this exporter is anime-only.")
         responses: dict[str, Any] = {}
         exported: dict[str, list[dict[str, str]]] = {}
         unique_counts: dict[str, int] = {}
